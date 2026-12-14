@@ -69,7 +69,30 @@ async function update(store, kind, p, ctx, apply) {
   return store.put(C.WORK,_id,{ ...rest,...apply(old),revision:p.revision+1,updatedAt:ctx.nowStr });
 }
 
+function inventoryRows(kind) {
+  return async store=>{
+    const [balances,logs]=await Promise.all([work(kind+"Balance")(store),work(kind)(store)]);
+    return [...balances.map(r=>({...r,current:r.balance,createdAtMs:Number.MAX_SAFE_INTEGER})),...logs];
+  };
+}
+
+function inventory(kind,out) {
+  return async (store,p,actor,ctx)=>{
+    const sku=key(p.sku).toUpperCase();
+    check(sku.length<=20 && ["入库",out].includes(p.direction),"请核对编号或方向");
+    const id=kind+"_"+sku, old=await store.get(C.WORK,id);
+    const item=text(p.item,40), kg=number(p.kg), price=number(p.price || 0,true);
+    check(!old || old.item===item,"该编号已有其他品名");
+    const balance=round((old?.balance || 0)+(p.direction==="入库" ? kg : -kg));
+    check(balance>=0,"库存不足");
+    ctx.before=old && {...old};
+    await store.put(C.WORK,id,{kind:kind+"Balance",sku,item,balance});
+    return create(store,kind,p,ctx,{sku,item,kg,price,direction:p.direction,balance,note:text(p.note || "",100,false)});
+  };
+}
+
 const readers = {
+  raw:inventoryRows("raw"),
   async plans(store,p,actor,ctx) {
     const { shiftDate,daysBetweenInclusive }=require("./date");
     const plans=await work("plan")(store);
@@ -125,6 +148,8 @@ const readers = {
 };
 
 const commands = {
+  raw:inventory("raw","领用"),
+
   async plan(store,p,actor,ctx) {
     requireManager(actor);
     const start=readBizDate(p.start), end=readBizDate(p.end);

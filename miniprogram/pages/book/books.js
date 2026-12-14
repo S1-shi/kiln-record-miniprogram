@@ -2,7 +2,21 @@ function field(key, label, type, options, value) {
   return { key, label, type, options, value };
 }
 
+function inventoryBook(name,out) {
+  return {
+    name:name+"库存", hint:"按物料编号管理，余额按过账顺序计算。数量单位 kg。",
+    view:r=>({title:r.sku+" · "+r.item+" · "+(r.current!=null?"结存 "+r.current:r.direction+" "+r.kg)+" kg",
+      detail:r.current!=null ? "当前库存" : [r.createdAt,"余额 "+r.balance+" kg",r.price+" 元/kg",r.note].join("  ")}),
+    actions:r=>r && r.current==null ? [] : ["入库",out].map(direction=>({
+      label:direction,op:name==="原料"?"raw":"finished",extra:{direction},fields:[
+        field("sku","编号（英文、数字、短横线或下划线）"),field("item","品名"),field("kg","数量 kg","digit"),
+        field("price","单价 元/kg（选填）","digit"),field("note","备注或批号（选填）")],
+    })),
+  };
+}
+
 const books = {
+  raw:inventoryBook("原料","领用"),
   plans:{
     name:"生产计划",hint:"按计划期内同炉同品种称重计算。预计日期按已过生产日平均产量推算。",
     view:r=>({title:r.furnaceCode+" · "+r.productCode+" · "+r.target+" kg",
