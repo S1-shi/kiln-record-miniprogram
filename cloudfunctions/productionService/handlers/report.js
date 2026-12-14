@@ -11,7 +11,7 @@ function readDateRecords(collection, bizDate, projection) {
 
 async function loadDailyReport(bizDate, currentBizDate, actor, includeRunTotals) {
   const [furnaces, outputs, temperatures, events, energies, runs] = await Promise.all([
-    getFurnaces(),
+    getFurnaces({ includeInactive: true }),
     readDateRecords(COLLECTIONS.OUTPUTS, bizDate),
     readDateRecords(COLLECTIONS.TEMPERATURES, bizDate),
     readDateRecords(COLLECTIONS.EVENTS, bizDate),

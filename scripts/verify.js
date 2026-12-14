@@ -233,6 +233,31 @@ async function verifyDomainAndPluginBehavior() {
   });
   assert.strictEqual(reactivated._id, targetProd._id, "重新添加同名已隐藏产品应原位激活");
 
+  // 窑炉同样支持软删除，并保留历史报表
+  const createdFurnace = await localAdapter.manageMasterData({ entity: "furnace", op: "add", item: { name: "6号炉" } });
+  assert((await localAdapter.getMasterData()).furnaces.some((f) => f.name === "6号炉"));
+  await localAdapter.manageMasterData({ entity: "furnace", op: "remove", id: createdFurnace._id });
+  const masterAfterFurnaceRemove = await localAdapter.getMasterData();
+  assert(!masterAfterFurnaceRemove.furnaces.some((f) => f._id === createdFurnace._id));
+  assert(
+    !(await localAdapter.getDailyReport(bizDate)).furnaceReports.some((f) => f.furnaceCode === createdFurnace.code),
+    "移除且没有当天数据的窑炉不应出现在日报中"
+  );
+  const rawFurnaceDb = global.wx.getStorageSync("kiln_tracker_local_db_v1");
+  const rawFurnace = rawFurnaceDb.furnaces.find((f) => f._id === createdFurnace._id);
+  assert(rawFurnace && rawFurnace.active === false, "移除窑炉应与产品一致采用 active: false 软删除");
+  const reactivatedFurnace = await localAdapter.manageMasterData({
+    entity: "furnace",
+    op: "add",
+    item: { name: createdFurnace.name },
+  });
+  assert.strictEqual(reactivatedFurnace._id, createdFurnace._id, "重新添加同名窑炉应原位激活");
+  const runningFurnace = (await localAdapter.getMasterData()).furnaces.find((f) => f.code === "F1");
+  await assert.rejects(
+    () => localAdapter.manageMasterData({ entity: "furnace", op: "remove", id: runningFurnace._id }),
+    /运行中的窑炉不能移除/
+  );
+
   // 非法删除集合拦截
   await assert.rejects(
     () => localAdapter.deleteRecord(COLLECTIONS.FURNACES, "f_1"),

@@ -78,13 +78,14 @@
       subtitle="{{furnaces.length}} 台"
       items="{{furnaces}}"
       label-key="name"
-      removable="{{false}}"
+      removable="{{true}}"
       editable="{{access.canManage}}"
       disabled="{{submitting}}"
       placeholder="新增窑炉，如 6号炉"
       empty-tip="请输入窑炉名称"
       reset-token="{{resetTokens.furnace}}"
       bind:add="onAddMasterItem"
+      bind:remove="onRemoveMasterItem"
     />
 
     <master-tag-card

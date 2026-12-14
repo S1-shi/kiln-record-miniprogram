@@ -172,7 +172,9 @@ module.exports = {
   async getMasterData() {
     const db = loadDb();
     return {
-      furnaces: uniqueBy(db.furnaces, "code").sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0)),
+      furnaces: uniqueBy(db.furnaces, "code")
+        .filter((f) => f.active !== false)
+        .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0)),
       products: uniqueBy(db.products, "code")
         .filter((p) => p.active !== false)
         .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0)),
