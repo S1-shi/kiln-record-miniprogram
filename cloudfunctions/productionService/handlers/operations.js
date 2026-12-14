@@ -10,6 +10,7 @@ function queryBook(payload, actor) {
 function operate(payload, actor) {
   return runMutation("operate", payload, actor, async (tx, ctx) => {
     const store = {
+      isBootstrap: id => (process.env.KILN_ADMIN_OPENIDS || "").split(/[\s,]+/).includes(id),
       get: (col, id) => readDoc(tx, col, id),
       async put(col, id, data) {
         await tx.collection(col).doc(id).set({ data });

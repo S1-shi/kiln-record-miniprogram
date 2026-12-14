@@ -36,5 +36,11 @@ module.exports = async function verifyFeatures() {
     assert(rows.some(row => row.after.weightKg === 20));
     await assert.rejects(() => require("../shared/operations").query({}, {kind:"audit"}, {role:"operator"},ctx), /班组长/);
   }
+  {
+    const employee = { op:"employee",openId:"userA",name:"李明",role:"operator",team:"一班",active:"启用",revision:0 };
+    await local.operate(employee);
+    assert.equal((await local.queryBook({kind:"employees"}))[0].team,"一班");
+    await assert.rejects(()=>local.operate(employee), /变更/);
+  }
   console.log("[PASS] 扩展业务规则及操作回归");
 };

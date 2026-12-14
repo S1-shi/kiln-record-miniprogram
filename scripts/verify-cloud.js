@@ -311,6 +311,13 @@ async function verifyProductionService() {
     assert.equal((await call("getDailyReport", { bizDate: yesterday })).data.grandTotalGasM3, 21);
     assert.equal(stub.table(C.ENERGIES).size, 3);
 
+    const employee = {op:"employee",openId:"worker3",name:"张三",role:"operator",team:"白",active:"启用",revision:0};
+    assert.equal((await call("operate", employee)).code,"FORBIDDEN");
+    assert((await call("operate",employee,"admin")).success);
+    assert((await call("getAccess",{},"worker3")).data.canWrite);
+    assert((await call("operate",{...employee,active:"停用",revision:1},"admin")).success);
+    assert.equal((await call("getAccess",{},"worker3")).data.role,"");
+    assert.equal((await call("operate",{...employee,openId:"admin"},"admin")).success,false);
     const audit = await call("queryBook", {kind:"audit",bizDate:today}, "admin");
     assert(audit.data.some(r => r.action === "addOutputRecord"));
     assert.equal((await call("queryBook", {kind:"audit"})).code,"FORBIDDEN");

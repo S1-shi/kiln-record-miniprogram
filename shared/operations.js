@@ -36,13 +36,34 @@ function auditEntry(ctx, action, target, before, after, reason) {
 }
 
 const readers = {
+  async employees(store, p, actor) {
+    check(actor.canManage, "仅管理员可查看", "FORBIDDEN");
+    const rows = await store.list(C.USERS, {});
+    return rows.map(({ _id, name, role, team, active, revision }) => ({
+      _id, name: name || "", role, team: team || "", active: active !== false, revision: revision || 0,
+    }));
+  },
   async audit(store, p, actor, ctx) {
     requireManager(actor);
-    return store.list(C.AUDIT, { bizDate: readBizDate(p.bizDate, ctx.bizDate) });
+    const rows = await store.list(C.AUDIT, { bizDate: readBizDate(p.bizDate, ctx.bizDate) });
+    return actor.canManage ? rows : rows.filter(r => r.action !== "employee");
   },
 };
 
-const commands = {};
+const commands = {
+  async employee(store, p, actor, ctx) {
+    check(actor.canManage, "仅管理员可授权", "FORBIDDEN");
+    const id = key(p.openId);
+    check(id !== actor.openId && !store.isBootstrap?.(id), "不可更改本人或环境管理员");
+    check(["admin","leader","operator","viewer"].includes(p.role) && ["启用","停用"].includes(p.active), "无效角色或状态");
+    const old = await store.get(C.USERS, id);
+    version(old, p);
+    ctx.before = old;
+    const { _id, ...previous } = old || {};
+    return store.put(C.USERS, id, { ...previous, role:p.role, active:p.active === "启用",
+      name:text(p.name,30), team:text(p.team,40,false), revision:p.revision+1, updatedAt:ctx.nowStr });
+  },
+};
 
 async function query(store, p, actor, ctx) {
   check(typeof p.kind === "string" && Object.prototype.hasOwnProperty.call(readers, p.kind), "无效台账");
