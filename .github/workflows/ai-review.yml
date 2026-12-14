@@ -44,7 +44,8 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          # @earendil-works/pi-coding-agent@1.10.0 要求 Node >= 22.19.0（enableCompileCache）
+          node-version: "22"
 
       - name: 安装 Pi Agent CLI
         if: vars.AI_REVIEW_ENGINE != 'api'
