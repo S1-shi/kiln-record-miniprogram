@@ -16,6 +16,7 @@ function inventoryBook(name,out) {
 }
 
 const books = {
+  finished:inventoryBook("成品","出库"),
   raw:inventoryBook("原料","领用"),
   plans:{
     name:"生产计划",hint:"按计划期内同炉同品种称重计算。预计日期按已过生产日平均产量推算。",

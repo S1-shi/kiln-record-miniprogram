@@ -81,5 +81,13 @@ module.exports = async function verifyFeatures() {
     assert.equal((await local.operate({...take,kg:"10.1"})).balance,2.2);
     assert((await local.queryBook({kind:"raw"})).some(r=>r.current===2.2));
   }
+  {
+    const p={op:"finished",sku:"A001",item:"奶黄",direction:"入库",kg:"12.30",price:"3.20"};
+    await local.operate(p);
+    const take={...p,direction:"出库",kg:"12.31"};
+    await assert.rejects(()=>local.operate(take),/库存不足/);
+    assert.equal((await local.operate({...take,kg:"10.1"})).balance,2.2);
+    assert((await local.queryBook({kind:"finished"})).some(r=>r.current===2.2));
+  }
   console.log("[PASS] 扩展业务规则及操作回归");
 };

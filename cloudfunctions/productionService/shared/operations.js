@@ -92,6 +92,7 @@ function inventory(kind,out) {
 }
 
 const readers = {
+  finished:inventoryRows("finished"),
   raw:inventoryRows("raw"),
   async plans(store,p,actor,ctx) {
     const { shiftDate,daysBetweenInclusive }=require("./date");
@@ -148,6 +149,8 @@ const readers = {
 };
 
 const commands = {
+  finished:inventory("finished","出库"),
+
   raw:inventory("raw","领用"),
 
   async plan(store,p,actor,ctx) {
