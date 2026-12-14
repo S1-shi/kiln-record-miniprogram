@@ -5,6 +5,8 @@ name: CI
 
 on:
   pull_request:
+    # 包含 edited：在网页端修改 PR 描述正文后自动重跑 verify，无需空提交。
+    types: [opened, synchronize, reopened, edited, ready_for_review]
   push:
     branches: [main]
 
@@ -23,6 +25,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # 拉取完整提交历史，供 PR 基线新鲜度检查准确判断落后提交数。
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -36,3 +41,11 @@ jobs:
 
       - name: 单元测试与集成测试
         run: node scripts/run-tests.js
+
+      - name: PR 基线同步检查
+        if: github.event_name == 'pull_request'
+        run: node scripts/check-base-sync.js
+
+      - name: PR 描述规范校验
+        if: github.event_name == 'pull_request'
+        run: node scripts/check-pr-body.js

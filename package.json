@@ -11,6 +11,11 @@
     "test:performance": "node scripts/run-tests.js tests/performance",
     "test:security": "node scripts/run-tests.js tests/security",
     "check:shared": "node scripts/check-shared.mjs",
+    "check:pr-body": "node scripts/check-pr-body.js",
+    "check:base-sync": "node scripts/check-base-sync.js --local",
+    "flow:start": "node scripts/dev-flow.js start",
+    "flow:sync": "node scripts/dev-flow.js sync",
+    "flow:pr": "node scripts/dev-flow.js pr",
     "verify": "node scripts/check-shared.mjs && node scripts/run-tests.js"
   }
 }
