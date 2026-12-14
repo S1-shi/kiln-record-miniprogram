@@ -37,12 +37,15 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
-      - name: 清理 PR 快照 Git 元数据
-        run: rm -rf pr/.git
+      - name: 清理 PR 快照中的 Git 元数据与符号链接
+        run: |
+          rm -rf pr/.git
+          find pr -type l -delete
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          # @earendil-works/pi-coding-agent@1.10.0 要求 Node >= 22.19.0（enableCompileCache）
+          node-version: "22"
 
       - name: 安装 Pi Agent CLI
         if: vars.AI_REVIEW_ENGINE != 'api'

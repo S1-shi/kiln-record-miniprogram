@@ -199,6 +199,11 @@ async function runReviewPipeline({
       engine,
     });
 
+    const defaultPiTimeoutMs =
+      mode === "fallback" && providers.length > 1
+        ? Math.floor(DEFAULT_PI_TIMEOUT_MS / providers.length)
+        : DEFAULT_PI_TIMEOUT_MS;
+
     const outcome = await runProviders(providers, {
       mode,
       engine,
@@ -209,7 +214,7 @@ async function runReviewPipeline({
       spawnImpl,
       systemPrompt: engine === "pi" ? AGENT_SYSTEM_PROMPT : SYSTEM_PROMPT,
       userPrompt,
-      timeoutMs: Number(env.AI_REVIEW_TIMEOUT_MS) || (engine === "pi" ? DEFAULT_PI_TIMEOUT_MS : undefined),
+      timeoutMs: Number(env.AI_REVIEW_TIMEOUT_MS) || (engine === "pi" ? defaultPiTimeoutMs : undefined),
       maxTokens: Number(env.AI_REVIEW_MAX_OUTPUT_TOKENS) || undefined,
       fetchImpl,
     });
