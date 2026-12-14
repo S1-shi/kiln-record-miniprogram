@@ -326,6 +326,34 @@ async function verifyProductionService() {
     const audit = await call("queryBook", {kind:"audit",bizDate:today}, "admin");
     assert(audit.data.some(r => r.action === "addOutputRecord"));
     assert.equal((await call("queryBook", {kind:"audit"})).code,"FORBIDDEN");
+    const stock={op:"raw",sku:"S-11",item:"石粉",direction:"入库",kg:10,clientRequestId:"raw-1"};
+    assert.equal((await call("operate",stock,"viewer")).code,"FORBIDDEN");
+    const incoming=await call("operate",stock);
+    assert.equal(incoming.data.balance,10);
+    assert.deepEqual(await call("operate",stock),incoming);
+    const deductions=await Promise.all(["d1","d2"].map(clientRequestId=>
+      call("operate",{...stock,kg:7,direction:"领用",clientRequestId})));
+    assert.equal(deductions.filter(r=>r.success).length,1);
+    assert.equal(stub.table(C.WORK).get("raw_S-11").balance,3);
+    const start=await call("operate",{op:"handover",bizDate:today,shift:"day",note:"已清点",clientRequestId:"shift-1"});
+    const accept={op:"accept",id:start.data._id,revision:1,note:"已接收"};
+    assert.equal((await call("operate",accept)).success,false);
+    assert.equal((await call("operate",accept,"operator-2")).data.status,"已接班");
+    const plan={op:"plan",start:today,end:today,target:4000,productCode:"奶黄",furnaceCode:"F1"};
+    assert.equal((await call("operate",plan)).code,"FORBIDDEN");
+    const created=await call("operate",plan,"admin");
+    assert(created.success,JSON.stringify(created));
+    assert.equal((await call("operate",plan,"admin")).success,false);
+    const report=(await call("queryBook",{kind:"analysis",start:today,end:today},"viewer")).data[0];
+    assert.equal(report.costs,null);
+    assert.equal(report.total,(await call("getDailyReport",{bizDate:today})).data.grandTotalWeightKg);
+    assert.equal((await call("addOutputRecord",{...output,offlineOwner:"operator-2"})).code,"FORBIDDEN");
+    for (const kind of ["plans","history","tasks","issues","quality","service","trace","raw","finished","handover","gaps"]) {
+      const res=await call("queryBook",{kind,bizDate:today},"viewer");
+      assert(res.success,kind+" "+JSON.stringify(res));
+      assert(!JSON.stringify(res).includes("operator-1"),kind);
+    }
+    console.log("[PASS] 云端事务模拟覆盖库存竞争、交接签收、计划冲突、查询脱敏及离线归属");
     const firstId = results[0].data._id;
     assert.equal((await call("deleteRecord", { collection: C.OUTPUTS, id: firstId }, "operator-2")).code, "FORBIDDEN");
     assert((await call("deleteRecord", { collection: C.OUTPUTS, id: firstId })).success);

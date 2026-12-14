@@ -189,6 +189,27 @@ async function verifyRuntimeAndExport(app) {
     assert.equal(requestIds[0], requestIds[1]);
     assert.notEqual(requestIds[1], requestIds[2]);
 
+    app.globalData.env="test-local-only";
+    const invoke=wx.cloud.callFunction;
+    let saved;
+    wx.cloud.callFunction=async ({data})=>{
+      saved=structuredClone(data.payload);
+      throw Error("response lost");
+    };
+    const offline=await dataService.addOutputRecord({...form,offlineOwner:"test-owner",bizDate:"2026-12-07"});
+    assert(offline.queued);
+    assert.equal(dataService.queued("test-owner").length,1);
+    let replay;
+    wx.cloud.callFunction=async({data})=>{
+      if (data.action==="getAccess") return {result:{success:true,data:{openId:"test-owner",canWrite:true}}};
+      replay=structuredClone(data.payload);
+      return {result:{success:true,data:{}}};
+    };
+    await dataService.retry("test-owner");
+    assert.deepEqual(saved,replay);
+    assert.equal(dataService.queued("test-owner").length,0);
+    wx.cloud.callFunction=invoke;
+    app.globalData.env="";
     const local = require("../miniprogram/core/storage/localAdapter");
     const { exportAndShareCsv } = require("../miniprogram/utils/csvExport");
     const report = await local.getDailyReport("2026-12-07");
