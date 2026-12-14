@@ -46,11 +46,12 @@ describe("模型提供方与 URL 归一化", () => {
     );
   });
 
-  test("仅配置 DEEPSEEK_API_KEY 时默认选用 deepseek-flash", () => {
+  test("仅配置 DEEPSEEK_API_KEY 时默认选用满血 deepseek-flash", () => {
     const list = resolveConfiguredProviders({ DEEPSEEK_API_KEY: "sk-test" });
     assert.equal(list.length, 1);
     assert.equal(list[0].id, "deepseek");
     assert.equal(list[0].model, "deepseek-flash");
+    assert.equal(list[0].reasoningEffort, "max");
   });
 
   test("同时配置两个密钥时遵循 AI_REVIEW_PRIMARY 顺序", () => {
@@ -190,8 +191,8 @@ describe("执行编排与 PR 评论原地更新", () => {
     assert.equal(res.skipped, false);
     const dsCall = requests.find((r) => r.url === "https://api.deepseek.com/chat/completions");
     assert.equal(dsCall.body.model, "deepseek-flash");
-    assert.equal(dsCall.body.max_tokens, 16384);
-    assert.equal(dsCall.body.reasoning_effort, "low");
+    assert.equal(dsCall.body.max_tokens, 65536);
+    assert.equal(dsCall.body.reasoning_effort, "max");
 
     const patchCall = requests.find((r) => r.method === "PATCH");
     assert.ok(patchCall, "已存在带标记的评论时应使用 PATCH 原地更新");

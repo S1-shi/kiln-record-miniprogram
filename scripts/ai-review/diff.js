@@ -11,8 +11,8 @@
  * 3. 严格控制总 diff 体积，避免大 PR 触发上下文超限或异常账单。
  */
 
-const DEFAULT_MAX_DIFF_CHARS = 60_000;
-const DEFAULT_MAX_FILE_CHARS = 12_000;
+const DEFAULT_MAX_DIFF_CHARS = 200_000;
+const DEFAULT_MAX_FILE_CHARS = 50_000;
 
 const IGNORED_EXTENSIONS = new Set([
   ".png",

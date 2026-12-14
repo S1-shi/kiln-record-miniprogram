@@ -10,9 +10,10 @@
  * - 严格避免在异常信息中回显任何密钥。
  */
 
-const DEFAULT_TIMEOUT_MS = 120_000;
-const DEFAULT_MAX_OUTPUT_TOKENS = 16_384;
-const DEFAULT_DEEPSEEK_REASONING_EFFORT = "low";
+const DEFAULT_TIMEOUT_MS = 300_000;
+const DEFAULT_MAX_OUTPUT_TOKENS = 65_536;
+const DEFAULT_DEEPSEEK_REASONING_EFFORT = "max";
+const DEFAULT_GEMINI_THINKING_LEVEL = "high";
 
 function resolveOpenAiChatUrl(baseUrl, fallbackUrl) {
   const raw = (baseUrl || fallbackUrl).trim().replace(/\/+$/, "");
@@ -105,8 +106,16 @@ const PROVIDERS = {
     envKey: "GEMINI_API_KEY",
     envModel: "GEMINI_MODEL",
     envBaseUrl: "GEMINI_BASE_URL",
-    async review({ apiKey, model, baseUrl, systemPrompt, userPrompt, timeoutMs, maxTokens, fetchImpl }) {
+    async review({ apiKey, model, baseUrl, thinkingLevel, systemPrompt, userPrompt, timeoutMs, maxTokens, fetchImpl }) {
       const endpoint = (baseUrl || "https://generativelanguage.googleapis.com/v1/interactions").trim();
+      const generationConfig = {
+        max_output_tokens: maxTokens,
+      };
+      const level = (thinkingLevel || DEFAULT_GEMINI_THINKING_LEVEL).trim().toLowerCase();
+      if (level) {
+        generationConfig.thinking_level = level;
+      }
+
       const response = await fetchImpl(endpoint, {
         method: "POST",
         headers: {
@@ -118,9 +127,7 @@ const PROVIDERS = {
           system_instruction: systemPrompt,
           input: userPrompt,
           store: false,
-          generation_config: {
-            max_output_tokens: maxTokens,
-          },
+          generation_config: generationConfig,
         }),
         signal: AbortSignal.timeout(timeoutMs),
       });
@@ -133,7 +140,7 @@ const PROVIDERS = {
       const data = await response.json();
       const text = extractGeminiInteractionText(data);
       if (!text) {
-        throw new Error("模型返回空内容");
+        throw new Error(`模型返回空内容 (status=${data?.status || "unknown"})`);
       }
       return {
         text,
@@ -161,6 +168,7 @@ function resolveConfiguredProviders(env = process.env) {
         model: (env[def.envModel] || def.defaultModel).trim(),
         baseUrl: (env[def.envBaseUrl] || "").trim(),
         reasoningEffort: id === "deepseek" ? (env.DEEPSEEK_REASONING_EFFORT || DEFAULT_DEEPSEEK_REASONING_EFFORT).trim() : "",
+        thinkingLevel: id === "gemini" ? (env.GEMINI_THINKING_LEVEL || DEFAULT_GEMINI_THINKING_LEVEL).trim() : "",
       };
     })
     .filter(Boolean);
@@ -174,6 +182,7 @@ async function executeProvider(provider, options) {
       model: provider.model,
       baseUrl: provider.baseUrl,
       reasoningEffort: provider.reasoningEffort,
+      thinkingLevel: provider.thinkingLevel,
       systemPrompt: options.systemPrompt,
       userPrompt: options.userPrompt,
       timeoutMs: options.timeoutMs || DEFAULT_TIMEOUT_MS,
@@ -221,6 +230,7 @@ module.exports = {
   DEFAULT_TIMEOUT_MS,
   DEFAULT_MAX_OUTPUT_TOKENS,
   DEFAULT_DEEPSEEK_REASONING_EFFORT,
+  DEFAULT_GEMINI_THINKING_LEVEL,
   PROVIDERS,
   resolveOpenAiChatUrl,
   extractGeminiInteractionText,
