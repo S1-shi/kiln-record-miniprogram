@@ -89,5 +89,14 @@ module.exports = async function verifyFeatures() {
     assert.equal((await local.operate({...take,kg:"10.1"})).balance,2.2);
     assert((await local.queryBook({kind:"finished"})).some(r=>r.current===2.2));
   }
+  {
+    const p={op:"sample",runId:"run_f1_nh",sample:"S1",result:"不合格",note:"色差"};
+    await assert.rejects(()=>local.operate({...p,runId:"X"}),/批次/);
+    const row=await local.operate(p);
+    await local.operate({op:"retest",id:row._id,revision:1,result:"合格",note:"已复查"});
+    const [latest]=await local.queryBook({kind:"quality"});
+    assert.equal(latest.passRate,100);
+    assert.equal(latest.original,"不合格");
+  }
   console.log("[PASS] 扩展业务规则及操作回归");
 };

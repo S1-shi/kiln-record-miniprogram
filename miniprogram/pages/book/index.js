@@ -25,12 +25,14 @@ Page({
     try {
       const access = await service.getAccess();
       if (!permitted(access, this.spec)) throw new Error("账号权限不足");
-      const [rows, master] = await Promise.all([
+      const [rows, master, daily] = await Promise.all([
         service.queryBook({ kind, bizDate: date }), service.getMasterData(),
+        kind==="quality" ? service.getDailyReport(date) : null,
       ]);
       if (seq !== this.seq) return;
       this.access = access;
       this.master = master;
+      this.runs = daily?.runSummaries || [];
       this.items = rows;
       this.setData({ loading: false, actions: this.actions(null), hint: this.spec.hint || "" });
       this.filter();
@@ -57,10 +59,14 @@ Page({
     this.selected = this.items[row] || null;
     this.action = this.spec.actions(this.selected, this.access)[action];
     const fields = this.action.fields.map((field) => {
-      const options = field.type==="furnace" ? this.master.furnaces.map(f=>f.code)
+      const options = field.type==="run" ? this.runs.map(r=>[r.furnaceCode,r.productCode,r.runId].join(" · "))
+        : field.type==="furnace" ? this.master.furnaces.map(f=>f.code)
         : field.type==="product" ? this.master.products.map(p=>p.code) : field.options || [];
       return { ...field, options, value: field.value ?? this.selected?.[field.key] ?? (field.type==="date" ? this.data.date : "") };
     });
+    if (fields.some(f=>["furnace","product","run"].includes(f.type) && !f.options.length)) {
+      return ui.toast("当日没有可选资料，请核对日期或基础数据");
+    }
     this.setData({ fields, editing: true, label: this.action.label,
       target: this.selected ? this.spec.view(this.selected, this.access).title : "" });
     wx.pageScrollTo({ scrollTop: 0 });
@@ -75,6 +81,7 @@ Page({
     return ui.withSubmission(this, async () => {
       const row = this.selected;
       const body = Object.fromEntries(this.data.fields.map((f) => [f.key, f.value]));
+      if (body.runId) body.runId=body.runId.split(" · ").pop();
       const payload = { op: this.action.op, id: row?._id || "", revision: row?.revision || 0,
         bizDate: this.data.date, ...this.action.extra, ...body };
       if (!await ui.confirm(this.action.label, this.data.target || "确认保存本次填写的内容？")) return;

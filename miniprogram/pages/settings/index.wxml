@@ -1,6 +1,7 @@
 <view class="page-container">
   <view class="card" wx:if="{{access.role}}">
     <view class="section-title">生产管理</view>
+    <navigator class="btn btn-secondary" wx:if="{{access.role}}" url="/pages/book/index?kind=quality">质检与复检</navigator>
     <navigator class="btn btn-secondary" wx:if="{{access.role}}" url="/pages/book/index?kind=finished">成品库存</navigator>
     <navigator class="btn btn-secondary" wx:if="{{access.role}}" url="/pages/book/index?kind=raw">原料库存</navigator>
     <navigator class="btn btn-secondary" wx:if="{{access.role}}" url="/pages/book/index?kind=plans">生产计划</navigator>

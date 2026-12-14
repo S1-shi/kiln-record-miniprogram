@@ -92,6 +92,20 @@ function inventory(kind,out) {
 }
 
 const readers = {
+  async quality(store) {
+    const rows=await work("quality")(store);
+    const counts=new Map();
+    for (const row of rows) {
+      const count=counts.get(row.runId) || {pass:0,total:0};
+      count.total++;
+      if (row.result==="合格") count.pass++;
+      counts.set(row.runId,count);
+    }
+    return rows.map(r=>{
+      const count=counts.get(r.runId);
+      return {...r,passRate:round(count.pass*100/count.total)};
+    });
+  },
   finished:inventoryRows("finished"),
   raw:inventoryRows("raw"),
   async plans(store,p,actor,ctx) {
@@ -149,6 +163,22 @@ const readers = {
 };
 
 const commands = {
+  async sample(store,p,actor,ctx) {
+    const run=await store.get(C.RUNS,key(p.runId));
+    check(run,"未找到批次");
+    const date=readBizDate(p.bizDate,ctx.bizDate);
+    check(date>=run.startDate && (!run.endDate || date<=run.endDate) && date<=ctx.bizDate,"请核对取样日期");
+    check(["合格","不合格"].includes(p.result),"请选择质检结果");
+    return create(store,"quality",p,ctx,{runId:run._id,furnaceCode:run.furnaceCode,productCode:run.productCode,
+      sample:text(p.sample,60),result:p.result,note:text(p.note)});
+  },
+  retest(store,p,actor,ctx) {
+    return update(store,"quality",p,ctx,old=>{
+      check(!old.original && old.result==="不合格" && ["合格","不合格"].includes(p.result),"复检状态无效");
+      return {original:old.result,result:p.result,retest:text(p.note),inspector:ctx.operatorOpenId};
+    });
+  },
+
   finished:inventory("finished","出库"),
 
   raw:inventory("raw","领用"),

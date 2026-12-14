@@ -16,6 +16,14 @@ function inventoryBook(name,out) {
 }
 
 const books = {
+  quality:{
+    name:"批次质检",dated:true,hint:"选择取样生产日后新增。列表展示所有批次，合格率按每个样品的最终结果计算。",
+    view:r=>({title:r.productCode+" · "+r.sample+" · "+r.result,
+      detail:[r.bizDate,r.furnaceCode,r.runId,"批次合格率 "+r.passRate+"%",r.original,r.note,r.retest].filter(Boolean).join("  ")}),
+    actions:r=>r && (r.result==="合格" || r.original) ? [] : [{label:r?"复检":"新增取样",op:r?"retest":"sample",
+      fields:[...(r?[]:[field("runId","炉号 · 产品 · 批次","run"),field("sample","样品编号")]),
+        field("result","检测结论",null,["合格","不合格"],""),field("note","检测指标及说明","text",[],"")]}],
+  },
   finished:inventoryBook("成品","出库"),
   raw:inventoryBook("原料","领用"),
   plans:{
