@@ -1,0 +1,60 @@
+<view class="page-container">
+  <view class="card">
+    <picker mode="date" fields="month" end="{{today}}" value="{{start}}" bindchange="changeMonth">
+      <view class="picker-box">选择月份 ▾</view>
+    </picker>
+    <view class="line">
+      <picker mode="date" data-key="start" value="{{start}}" end="{{today}}" bindchange="date"><view class="picker-box">{{start}} ▾</view></picker>
+      至
+      <picker mode="date" data-key="end" value="{{end}}" end="{{today}}" bindchange="date"><view class="picker-box">{{end}} ▾</view></picker>
+    </view>
+    <view wx:if="{{result}}" class="choices">
+      <picker wx:for="{{result.options}}" wx:key="key" data-i="{{index}}" range="{{item.labels}}" bindchange="select">
+        <view class="picker-box">{{item.label}} ▾</view>
+      </picker>
+    </view>
+    <input type="digit" class="form-input" value="{{price}}" placeholder="燃气单价（元/m³，选填）" bindinput="price"/>
+    <button class="btn btn-primary" bindtap="calculate">按单价计算</button>
+    <button class="btn btn-secondary" bindtap="clear" disabled="{{loading}}">清除筛选并刷新</button>
+  </view>
+  <view wx:if="{{error || loading}}" class="card">{{error || '正在计算…'}}</view>
+  <block wx:if="{{result}}">
+    <button class="btn btn-secondary" bindtap="excel">导出区间 Excel</button>
+    <button class="btn btn-secondary" bindtap="desktop">导出电脑看板数据</button>
+    <view class="card">
+      <view class="muted">称重产量 · kg</view>
+      <view class="total num">{{result.total}}</view>
+      <view class="muted">{{result.count}} 笔记录 · 含 {{result.days.length}} 个生产日</view>
+    </view>
+    <view class="card" wx:if="{{result.energy}}">
+      <view class="section-title">已录气耗 · {{result.energy.gas}} m³</view>
+      <view>缺 {{result.energy.missing}} 个班次 · {{result.energy.intensity === null ? '单耗待齐' : result.energy.intensity + ' m³/吨'}}</view>
+      <view wx:if="{{result.energy.cost !== null}}">已录气费 {{result.energy.cost}} 元</view>
+    </view>
+    <view class="card muted" wx:else>燃气仅提供全厂或班次口径。</view>
+    <view class="card">
+      <picker range="{{periods}}" bindchange="period"><view class="picker-box">产量趋势 · 按{{filters.period || '日'}} ▾</view></picker>
+      <view class="muted">仅统计所选范围，周一为周首。差值与上一段比较，首尾可能不足整周或整月。</view>
+      <block wx:for="{{result.trend}}" wx:key="date">
+        <view class="line num"><text>{{item.date}}</text><text>{{item.kg}} kg</text>
+          <text>{{item.delta === null ? '—' : (item.delta > 0 ? '+' : '') + item.delta}}</text>
+        </view>
+        <view class="bar" style="width:{{item.width}}%"></view>
+      </block>
+    </view>
+    <view class="card" wx:if="{{result.costs}}">
+      <view class="section-title">已录成本 · {{result.costs.sum}} 元</view>
+      <view>领用原料 {{result.costs.material}} 元 · {{result.costs.missingPrice}} 笔无单价</view>
+      <view wx:for="{{result.costs.items}}" wx:key="name">{{item.name}} {{item.amount}} 元</view>
+      <view wx:if="{{result.costs.perKg !== null}}">已录单位成本 {{result.costs.perKg}} 元/kg</view>
+      <view class="muted">仅汇总已录费用，缺少气价或气耗时对应金额未计入。</view>
+    </view>
+    <view class="card" wx:if="{{result.utilization.length}}">
+      <view class="section-title">窑炉利用率</view>
+      <view class="muted">按批次起止计算至当前，未覆盖时段计为停机估算。历史缺失会低估运行时间。</view>
+      <view wx:for="{{result.utilization}}" wx:key="code" class="line num">
+        <text>{{item.code}} · {{item.percent}}%</text><text>运行 {{item.hours}} h\n停机 {{item.stopped}} h</text><text>转料 {{item.switches}} 次</text>
+      </view>
+    </view>
+  </block>
+</view>

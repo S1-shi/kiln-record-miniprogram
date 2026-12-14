@@ -277,6 +277,7 @@ async function verifyDomainAndPluginBehavior() {
   Date.now = () => Date.parse("2026-12-07T10:30:00+08:00");
   try {
     await verifyDomainAndPluginBehavior();
+    await require("./verify-features")();
     await require("./verify-cloud").verifyProductionService();
     await require("./verify-ui").verifyMiniProgramRuntime();
   } finally {

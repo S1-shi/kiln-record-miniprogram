@@ -135,6 +135,16 @@ describe("跨天批次统计", () => {
 });
 
 describe("CSV 导出", () => {
+  test("燃气缺报与零用量分开标记，并保留全厂总计行的列名", () => {
+    const report = buildDailyReport({
+      ...buildScenario(), bizDate: BIZ_DATE, energies: [energy({ shift: "day", gasM3: 0 })],
+    });
+    const lines = generateDailyCsv(report).split("\r\n");
+    assert.equal(lines.filter(line => line.endsWith(",未录入")).length, 2);
+    assert.ok(lines.some(line => line.includes("气耗未齐")));
+    assert.ok(lines.includes("全厂总计,,,1000,0"));
+  });
+
   test("日报 CSV 的合计与报表一致", () => {
     const report = makeReport();
     const lines = generateDailyCsv(report).replace(/^\uFEFF/, "").split("\r\n");

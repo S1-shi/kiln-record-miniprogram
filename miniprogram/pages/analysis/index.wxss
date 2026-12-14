@@ -1,0 +1,6 @@
+.choices {display:grid;grid-template-columns:1fr 1fr;gap:10rpx;margin:16rpx 0}
+.choices .picker-box {overflow-wrap:anywhere}
+.total {font-size:62rpx;font-weight:700;letter-spacing:-1rpx}
+.line {display:flex;justify-content:space-between;align-items:center;gap:12rpx;padding:18rpx 0;border-bottom:1rpx solid var(--border-default)}
+.picker-box {margin-bottom:10rpx}
+.bar {background:var(--color-primary-pressed);height:10rpx;border-radius:6rpx}

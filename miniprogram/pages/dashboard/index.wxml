@@ -1,5 +1,9 @@
 <page-meta page-style="{{pageStyle}}" />
 <view class="page-container">
+  <navigator class="tasks-link" wx:if="{{ready}}" url="/pages/book/index?kind=tasks">
+    <text>今日待办</text>
+    <text class="tasks-hint">漏填与交接检查 ›</text>
+  </navigator>
   <view class="status-pill" bindtap="goSettings">
     <view class="status-pill-left">
       <view class="pill-dot {{modeInfo.mode === 'cloud' ? 'pill-dot--cloud' : 'pill-dot--local'}}"></view>
@@ -28,8 +32,8 @@
         <text class="kpi-big num">{{report.grandTotalWeightKg}}</text>
       </view>
       <view class="kpi-block kpi-block--right" wx:if="{{showEnergyKpi}}">
-        <text class="kpi-label">当日天然气 (m³)</text>
-        <text class="kpi-big num">{{report.grandTotalGasM3}}</text>
+        <text class="kpi-label">天然气 m³ · 已录 {{report.gasCount}}/3 班</text>
+        <text class="kpi-big num">{{report.gasCount ? report.grandTotalGasM3 : '—'}}</text>
       </view>
     </view>
 

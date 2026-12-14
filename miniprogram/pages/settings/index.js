@@ -2,6 +2,29 @@ const dataService = require("../../core/dataService");
 const { registry } = require("../../plugins/index");
 const ui = require("../../utils/ui");
 
+const { books, permitted } = require("../book/books");
+
+const GROUPS = [
+  { title: "班组日常", tab: "production", quick: true, kinds: ["tasks", "handover", "gaps", "history"] },
+  { title: "生产与质量", tab: "production", kinds: ["plans", "trace", "quality", "issues"] },
+  { title: "设备与库存", tab: "production", kinds: ["service", "raw", "finished", "costs"] },
+  { title: "人员与日志", tab: "system", kinds: ["employees", "audit"] },
+];
+
+const SHORT_NAMES = {
+  handover: "交接班", history: "历史纠错", issues: "异常处理", quality: "质检复检",
+  service: "设备维保", employees: "员工权限",
+};
+
+function menuFor(access) {
+  if (!access.role) return [];
+  return GROUPS.map(({ kinds, ...group }) => ({
+    ...group,
+    links: kinds.filter(kind => permitted(access, books[kind]))
+      .map(kind => ({ kind, label: SHORT_NAMES[kind] || books[kind].name })),
+  })).filter(group => group.links.length);
+}
+
 const MASTER_ITEM_BUILDERS = {
   furnace: (value) => ({ name: value, category: "production" }),
   product: (value) => ({ code: value }),
@@ -12,6 +35,13 @@ Page({
   data: {
     modeInfo: { mode: "local", env: "", label: "" },
     access: {},
+    tabs: [
+      { id: "production", title: "生产管理" },
+      { id: "master", title: "基础资料" },
+      { id: "system", title: "系统设置" },
+    ],
+    tab: "production",
+    groups: [],
     submitting: false,
     plugins: [],
     furnaces: [],
@@ -28,13 +58,17 @@ Page({
     this.loadData();
   },
 
+  onTabChange(e) {
+    if (!this._submitting) this.setData({ tab: e.detail.id });
+  },
+
   async loadData() {
     const seq = this._loadSeq = (this._loadSeq || 0) + 1;
     this.setData({ modeInfo: dataService.getModeInfo() });
     try {
       const access = await dataService.getAccess();
       if (seq !== this._loadSeq) return;
-      this.setData({ access });
+      this.setData({ access, groups: menuFor(access) });
       if (!access.role) return;
       const master = await dataService.getMasterData();
       if (seq !== this._loadSeq) return;
@@ -48,6 +82,22 @@ Page({
     } catch (err) {
       if (seq === this._loadSeq) ui.toast(err.message || "加载配置失败");
     }
+  },
+
+  subscribe(e) {
+    const templateId=this.data.access.noticeTemplate;
+    if (!templateId || this._submitting) return;
+    const change=active=>ui.withSubmission(this,async()=>{
+      try {
+        await dataService.operate({op:"notice",templateId,active});
+        ui.success(active?"已订阅一次":"已停止提醒");
+      } catch(error) { ui.toast(error.message); }
+    });
+    if (e.currentTarget.dataset.stop) return change(false);
+    wx.requestSubscribeMessage({tmplIds:[templateId],success:r=>{
+      if (r[templateId]==="accept") change(true);
+      else ui.toast("未获得订阅授权");
+    },fail:()=>ui.toast("请检查订阅权限及模板")});
   },
 
   async onTogglePlugin(e) {
@@ -86,7 +136,7 @@ Page({
   async onResetDemo() {
     if (this.data.modeInfo.mode !== "local") return;
     return ui.withSubmission(this, async () => {
-      const ok = await ui.confirm("重置演示数据", "将恢复初始 11.28 产量与 5 号炉温度示例数据？");
+      const ok = await ui.confirm("重置演示数据", "本机演示记录和台账将被示例数据替换，确定重置？");
       if (!ok) return;
       try {
         dataService.resetLocalDemoData();

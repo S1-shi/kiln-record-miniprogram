@@ -17,6 +17,7 @@ function getModeInfo() {
   };
 }
 
+const outbox=require("./outbox");
 const pendingWrites = new Map();
 
 async function write(action, payload, invoke) {
@@ -32,7 +33,12 @@ async function write(action, payload, invoke) {
     return result;
   } catch (error) {
     // 无法确定云端是否已提交时保留请求编号，用户重按保存会查询原结果。
-    if (error.code && error.code !== "SERVICE_ERROR") pendingWrites.delete(signature);
+    if (payload.offlineOwner && error.code==="NETWORK") {
+      outbox.save(getModeInfo().env,action,{...payload,clientRequestId});
+      pendingWrites.delete(signature);
+      return {queued:true};
+    }
+    if (error.code && !["NETWORK","SERVICE_ERROR"].includes(error.code)) pendingWrites.delete(signature);
     throw error;
   }
 }
@@ -46,6 +52,11 @@ function writeRecord(action, payload) {
  */
 module.exports = {
   getModeInfo,
+  queued:user=>outbox.list(getModeInfo().env,user),
+  retry:user=>outbox.flush(getModeInfo().env,user,getAdapter()),
+  discard:(user,id)=>outbox.remove(getModeInfo().env,user,id),
+  queryBook: (p) => getAdapter().queryBook(p),
+  operate: (p) => writeRecord("operate", p),
   resetLocalDemoData: () => getAdapter().resetDemoData(),
   initCloudCollections: () => writeRecord("initCloudCollections", {}),
   getAccess: () => getAdapter().getAccess(),

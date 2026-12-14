@@ -46,6 +46,10 @@ async function verifyPageConcurrency(app) {
     await Promise.all(dashboards);
     assert.equal(dashboard.data.bizDate, last);
     assert.equal(dashboard.data.report.grandTotalWeightKg, 55);
+    assert.equal(typeof dashboard.scan, "undefined", "看板应移除扫码录入");
+    const { consumeRecordIntent } = require("../miniprogram/core/navigationIntent");
+    dashboard.onQuickRecord({ detail: { furnaceCode: "F3", pluginId: "temp" } });
+    assert.deepEqual(consumeRecordIntent(), { furnaceCode: "F3", pluginId: "temp", bizDate: last });
     const reports = [report.onDateChange(selectDate(first)), report.onDateChange(selectDate(last))];
     reportRequests.get(last)({ bizDate: last, grandTotalWeightKg: 22 });
     reportRequests.get(first)({ bizDate: first, grandTotalWeightKg: 3 });
@@ -189,6 +193,27 @@ async function verifyRuntimeAndExport(app) {
     assert.equal(requestIds[0], requestIds[1]);
     assert.notEqual(requestIds[1], requestIds[2]);
 
+    app.globalData.env="test-local-only";
+    const invoke=wx.cloud.callFunction;
+    let saved;
+    wx.cloud.callFunction=async ({data})=>{
+      saved=structuredClone(data.payload);
+      throw Error("response lost");
+    };
+    const offline=await dataService.addOutputRecord({...form,offlineOwner:"test-owner",bizDate:"2026-12-07"});
+    assert(offline.queued);
+    assert.equal(dataService.queued("test-owner").length,1);
+    let replay;
+    wx.cloud.callFunction=async({data})=>{
+      if (data.action==="getAccess") return {result:{success:true,data:{openId:"test-owner",canWrite:true}}};
+      replay=structuredClone(data.payload);
+      return {result:{success:true,data:{}}};
+    };
+    await dataService.retry("test-owner");
+    assert.deepEqual(saved,replay);
+    assert.equal(dataService.queued("test-owner").length,0);
+    wx.cloud.callFunction=invoke;
+    app.globalData.env="";
     const local = require("../miniprogram/core/storage/localAdapter");
     const { exportAndShareCsv } = require("../miniprogram/utils/csvExport");
     const report = await local.getDailyReport("2026-12-07");
@@ -219,9 +244,36 @@ async function verifyRuntimeAndExport(app) {
   }
 }
 
+async function verifySettingsNavigation() {
+  const settings = createPage("../miniprogram/pages/settings/index");
+  const getAccess = dataService.getAccess;
+  const { books } = require("../miniprogram/pages/book/books");
+  try {
+    const entries = () => settings.data.groups.flatMap(group => group.links.map(link => link.kind));
+    dataService.getAccess = async () => ({ role: "admin", canManage: true });
+    await settings.loadData();
+    assert.equal(settings.data.tab, "production");
+    assert.deepEqual(entries().sort(), Object.keys(books).sort());
+    settings.onTabChange({ detail: { id: "system" } });
+    assert.equal(settings.data.tab, "system");
+    for (const role of ["leader", "operator", "viewer", ""]) {
+      dataService.getAccess = async () => ({ role, canManage: false });
+      await settings.loadData();
+      assert(!entries().includes("employees"));
+      assert.equal(entries().includes("costs"), role === "leader");
+      assert.equal(entries().includes("audit"), role === "leader");
+      assert.equal(entries().includes("handover"), !!role);
+      if (!role) assert.deepEqual(entries(), []);
+    }
+  } finally {
+    dataService.getAccess = getAccess;
+  }
+}
+
 async function verifyMiniProgramRuntime() {
   const app = getApp();
   await verifyPageConcurrency(app);
+  await verifySettingsNavigation();
   verifyEnergyDraft();
   await verifyRuntimeAndExport(app);
 }

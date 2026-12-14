@@ -1,0 +1,3 @@
+.picker-box,.form-input,.muted,.btn {margin:18rpx 0}
+.detail {white-space: pre-wrap; overflow-wrap:anywhere; margin-top:14rpx; color:var(--text-secondary)}
+.section-title {word-break:break-all}

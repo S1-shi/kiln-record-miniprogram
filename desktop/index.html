@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'">
+<title>泽泰釉彩 · 生产看板</title>
+<link href="style.css" rel="stylesheet">
+</head>
+<body>
+<header><strong><span class="logo">ZT</span> 泽泰釉彩</strong><span>生产管理　/　只读看板</span></header>
+<main>
+<section class="top">
+  <div><h1>生产概览</h1><div id="scope"></div></div>
+  <div class="tools"><button id="example">查看示例</button><label>导入 JSON<input id="file" type="file" accept="application/json,.json"></label></div>
+</section>
+<p id="status" role="status">在小程序「报表 → 月报与生产分析」导出电脑看板数据，然后在此导入。文件仅在本机读取。</p>
+<div id="board" hidden>
+  <section class="metrics">
+    <article><small>区间产量 · kg</small><b id="weight"></b></article>
+    <article><small>日均产量 · kg</small><b id="average"></b></article>
+    <article><small>已录气耗 · m³</small><b id="gas"></b></article>
+    <article><small>缺报班次</small><b id="gaps"></b></article>
+  </section>
+  <section class="charts">
+    <article><h2>产量走势 <small>kg / 生产日</small></h2><div id="bars"></div><div id="dates"></div></article>
+    <article><h2>窑炉利用率</h2><div id="util"></div></article>
+  </section>
+  <article>
+    <div class="top"><h2>产量明细</h2><input type="search" id="search" aria-label="筛选明细" placeholder="筛选炉号、产品或班次"></div>
+    <table><thead><tr><th>窑炉</th><th>产品</th><th>班次</th><th>产量 kg</th></tr></thead><tbody id="rows"></tbody></table>
+    <p id="subtotal"></p>
+  </article>
+</div>
+</main>
+<script src="board.js"></script>
+</body>
+</html>

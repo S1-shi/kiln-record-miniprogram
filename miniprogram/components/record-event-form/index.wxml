@@ -1,6 +1,8 @@
 <view class="card">
   <view class="form-item">
     <text class="form-label">事件类型</text>
+    <view class="muted" wx:if="{{eventType === '转料' || eventType === '停炉'}}">仅限历史补记，不改变当前炉况。</view>
+    <navigator wx:if="{{eventType === '转料' || eventType === '停炉'}}" open-type="switchTab" url="/pages/dashboard/index" class="section-action">去看板调整当前炉况 ›</navigator>
     <chip-selector items="{{eventTypes}}" value="{{eventType}}" bind:change="onTypeChange" />
   </view>
 

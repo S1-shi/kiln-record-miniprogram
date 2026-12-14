@@ -1,3 +1,143 @@
+.settings {
+  padding: 24rpx 28rpx 52rpx;
+  color: var(--text-primary);
+}
+
+.settings-tabs .st-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  font-size: 27rpx;
+}
+
+.settings .card, .menu-links {
+  background: var(--bg-card);
+  border: 1rpx solid var(--border-default);
+  border-radius: 22rpx;
+}
+
+.menu-section {
+  margin-bottom: 32rpx;
+}
+
+.menu-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6rpx 14rpx;
+  font-size: 30rpx;
+  font-weight: 650;
+}
+
+.menu-links {
+  display: flex;
+  flex-wrap: wrap;
+  overflow: hidden;
+}
+
+.menu-link {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  flex: 1 0 50%;
+  min-width: 0;
+  padding: 24rpx 26rpx;
+  min-height: 52px;
+  font-size: 27rpx;
+  font-weight: 500;
+}
+
+.menu-link:nth-child(even) {
+  border-left: 1rpx solid var(--border-divider);
+}
+
+.menu-link:nth-child(n+3) {
+  border-top: 1rpx solid var(--border-divider);
+}
+
+.menu-pressed {
+  background: var(--bg-muted);
+}
+
+.chevron {
+  width: 10rpx;
+  height: 10rpx;
+  margin-left: auto;
+  border: solid var(--text-muted);
+  border-width: 0 3rpx 3rpx 0;
+  transform: rotate(-45deg);
+}
+
+.glyph {
+  flex: none;
+  width: 62rpx;
+  height: 62rpx;
+  margin-right: 16rpx;
+  border-radius: 16rpx;
+  background: var(--color-primary-soft) no-repeat center / 38rpx 38rpx;
+}
+
+.daily {
+  background: var(--color-primary-pressed);
+  border-radius: 24rpx;
+  padding: 26rpx 12rpx 16rpx;
+  color: var(--color-on-primary);
+}
+
+.daily .menu-heading {
+  padding: 0 18rpx 14rpx;
+}
+
+.mode {
+  color: var(--color-primary-soft);
+  font-size: 24rpx;
+  font-weight: 400;
+}
+
+.daily .menu-links {
+  background: transparent;
+  border: none;
+}
+
+.daily .menu-link {
+  flex: 1;
+  flex-direction: column;
+  border: none;
+  padding: 14rpx 0;
+  border-radius: 16rpx;
+  font-size: 26rpx;
+}
+
+.daily .menu-pressed {
+  background: var(--text-primary);
+}
+
+.daily .glyph {
+  width: 52rpx;
+  height: 52rpx;
+  background-color: transparent;
+  background-size: contain;
+  margin: 0 0 14rpx;
+}
+
+.settings .btn-row {
+  margin-top: 18rpx;
+}
+
+.settings .btn {
+  min-height: 44px;
+}
+
+.reset-demo {
+  color: var(--status-danger-text);
+  border-color: var(--status-danger-border);
+}
+
+.settings .muted, .plugin-desc, .guide-box {
+  color: var(--text-secondary);
+}
+
 .plugin-row {
   display: flex;
   align-items: center;
@@ -58,4 +198,65 @@
 
 .flex-1 {
   flex: 1;
+}
+
+.glyph-tasks {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c1efed' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3 M9 3h6v4H9z M8 14l3 3 5-6'/%3E%3C/svg%3E");
+}
+
+.glyph-handover {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c1efed' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7h17l-4-4 M21 17H4l4 4 M20 7l-4 4 M4 17l4-4'/%3E%3C/svg%3E");
+}
+
+.glyph-gaps {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c1efed' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8 M7 8h4 M7 12h2 M7 16h3 M21 11a5 5 0 1 1-10 0 5 5 0 1 1 10 0 M19 15l3 4'/%3E%3C/svg%3E");
+}
+
+.glyph-history {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c1efed' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 10a9 9 0 1 1 2 8 M3 5v5h5 M12 7v6l4 2'/%3E%3C/svg%3E");
+}
+
+.glyph-plans {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232959a0' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M3 10h18 M8 3v4 M16 3v4 M7 14h3 M14 14h3 M7 17h3'/%3E%3C/svg%3E");
+}
+
+.glyph-trace {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232959a0' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2l9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10 M7.5 4.5l9 5V13'/%3E%3C/svg%3E");
+}
+
+.glyph-quality {
+  background-color: var(--status-running-bg);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23087262' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2l8 3v6c0 5-3.3 8.4-8 11-4.7-2.6-8-6-8-11V5z M8.5 11.5l2.5 2.5 5-5'/%3E%3C/svg%3E");
+}
+
+.glyph-issues {
+  background-color: var(--status-amber-bg);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b14825' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.3 4.7a2 2 0 0 1 3.4 0l8 13.6a1.8 1.8 0 0 1-1.6 2.7H3.9a1.8 1.8 0 0 1-1.6-2.7z M12 9v5 M12 17.3v.1'/%3E%3C/svg%3E");
+}
+
+.glyph-service {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232959a0' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3a6 6 0 0 0-5 8L3 17a2.8 2.8 0 0 0 4 4l6-6a6.2 6.2 0 0 0 8-7l-4 4-5-5 4-4z'/%3E%3C/svg%3E");
+}
+
+.glyph-raw {
+  background-color: var(--status-running-bg);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23087262' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l10 5-10 5L2 8z M2 12l10 5 10-5 M2 16l10 5 10-5'/%3E%3C/svg%3E");
+}
+
+.glyph-finished {
+  background-color: var(--status-running-bg);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23087262' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 21V8l9-5 9 5v13z M7 21V11h10v10 M7 14h10 M7 17h10'/%3E%3C/svg%3E");
+}
+
+.glyph-costs {
+  background-color: var(--status-running-bg);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23087262' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0 M8.5 7.5l3.5 4 3.5-4 M8.5 12h7 M8.5 15h7 M12 12v6'/%3E%3C/svg%3E");
+}
+
+.glyph-employees {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232959a0' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M2 21v-1a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v1 M17 5a3.5 3.5 0 0 1 0 7 M18 15q4 1 4 6'/%3E%3C/svg%3E");
+}
+
+.glyph-audit {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232959a0' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3h12a2 2 0 0 1 2 2v16H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M4 18h16 M8 8h8 M8 12h5'/%3E%3C/svg%3E");
 }

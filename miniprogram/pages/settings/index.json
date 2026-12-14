@@ -1,6 +1,7 @@
 {
   "navigationBarTitleText": "配置",
   "usingComponents": {
+    "seg-tabs": "../../components/seg-tabs/index",
     "master-tag-card": "../../components/master-tag-card/index"
   }
 }

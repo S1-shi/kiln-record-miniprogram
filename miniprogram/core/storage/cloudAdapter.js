@@ -10,7 +10,7 @@ async function callCloud(action, payload = {}) {
     });
   } catch (error) {
     console.error("云函数调用失败", action, error);
-    throw new Error("云服务连接失败，请稍后重试");
+    throw Object.assign(new Error("云服务连接失败，请稍后重试"),{code:"NETWORK"});
   }
   const result = res && res.result;
   if (!result || !result.success) {
@@ -23,6 +23,8 @@ async function callCloud(action, payload = {}) {
 
 module.exports = {
   name: "cloud",
+  queryBook: (p) => callCloud("queryBook", p),
+  operate: (p) => callCloud("operate", p),
   initCloudCollections: (payload) => callCloud("initCollections", payload),
   getAccess: () => callCloud("getAccess"),
   getMasterData: () => callCloud("getMasterData"),

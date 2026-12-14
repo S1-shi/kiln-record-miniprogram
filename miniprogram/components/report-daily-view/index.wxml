@@ -12,12 +12,12 @@
     <view class="rdv-row" wx:for="{{report.shiftSummaries}}" wx:key="code">
       <text class="rdv-c2">{{item.name}} · {{item.leaderName || '-'}}</text>
       <text class="rdv-c1 rdv-right num rdv-bold">{{item.totalWeightKg}}</text>
-      <text class="rdv-c1 rdv-right num muted" wx:if="{{showEnergy}}">{{item.gasM3}}</text>
+      <text class="rdv-c1 rdv-right num muted" wx:if="{{showEnergy}}">{{item.hasEnergy ? item.gasM3 : '未录入'}}</text>
     </view>
     <view class="rdv-row rdv-total">
       <text class="rdv-c2">全厂合计</text>
       <text class="rdv-c1 rdv-right num">{{report.grandTotalWeightKg}} kg</text>
-      <text class="rdv-c1 rdv-right num" wx:if="{{showEnergy}}">{{report.grandTotalGasM3}} m³</text>
+      <text class="rdv-c1 rdv-right num" wx:if="{{showEnergy}}">{{report.gasCount ? report.grandTotalGasM3 : '—'}} m³（{{report.gasCount}}/3 班）</text>
     </view>
   </view>
 

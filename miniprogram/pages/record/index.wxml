@@ -1,4 +1,14 @@
 <view class="page-container">
+  <view class="card" wx:if="{{pending.length}}">
+    <view class="section-title">本机待同步 · {{pending.length}}</view>
+    <view class="muted">请勿重复录入或清除缓存。按先后同步，冲突时请先核对历史记录，再手动补录或移除。</view>
+    <button class="btn btn-primary" disabled="{{submitting}}" bindtap="retry">联网同步</button>
+    <view wx:for="{{pending}}" wx:key="id">
+      <view>{{item.title}}</view><view>{{item.detail}}</view>
+      <view wx:if="{{item.conflict}}">{{item.conflict}}</view>
+      <button class="btn btn-secondary" disabled="{{submitting}}" data-id="{{item.id}}" bindtap="discard">核对后移除</button>
+    </view>
+  </view>
   <view class="empty-state" wx:if="{{accessMessage}}">{{accessMessage}}</view>
   <seg-tabs tabs="{{pluginTabs}}" active-id="{{activePluginId}}" bind:change="onPluginTabChange" />
 

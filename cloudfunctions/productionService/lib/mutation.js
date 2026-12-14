@@ -1,3 +1,4 @@
+const { auditEntry } = require("../shared/operations");
 const { createHash } = require("crypto");
 const { COLLECTIONS } = require("../shared/constants");
 const { BusinessError } = require("../shared/domainRules");
@@ -17,6 +18,7 @@ function sortedJson(value) {
 
 // 操作结果与业务数据同事务提交，响应超时后仍能用同一请求 ID 安全重试。
 async function runMutation(action, payload, actor, apply) {
+  if (payload.offlineOwner && payload.offlineOwner!==actor.openId) throw new BusinessError("待同步记录账号已变化","FORBIDDEN");
   const token = payload.clientRequestId;
   if (token !== undefined && (typeof token !== "string" || !/^[\w-]{1,80}$/.test(token))) {
     throw new BusinessError("无效的请求编号");
@@ -31,6 +33,11 @@ async function runMutation(action, payload, actor, apply) {
     }
     const ctx = createServerContext(actor.openId);
     const result = await apply(transaction, ctx);
+    if (action !== "initCollections") {
+      const entry = auditEntry(ctx, action === "operate" ? payload.op : action,
+        result._id || payload.id || payload.furnaceCode, ctx.before, result, payload.reason);
+      await transaction.collection(COLLECTIONS.AUDIT).add({ data: entry });
+    }
     if (id) {
       await transaction.collection(COLLECTIONS.REQUESTS).doc(id).set({
         data: { fingerprint, result, createdAt: new Date(ctx.nowMs) },

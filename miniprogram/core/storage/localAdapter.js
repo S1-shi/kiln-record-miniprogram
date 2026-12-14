@@ -1,7 +1,7 @@
 const { COLLECTIONS } = require("../../shared/constants");
 const { inferEast8BizDateAndShift, nowEast8Str, todayEast8BizDate } = require("../../shared/date");
 const { buildDailyReport, buildRecordHints, buildReportCsv, displayRecord } = require("../../shared/reportCalc");
-const { findRunAt, selectEnergyRecord, uniqueBy } = require("../../shared/recordData");
+const { stateEvent, findRunAt, selectEnergyRecord, uniqueBy } = require("../../shared/recordData");
 const {
   BusinessError,
   buildSwitchPlan,
@@ -16,7 +16,7 @@ const {
 const { createSeedDatabase } = require("./seedData");
 
 const STORAGE_KEY = "kiln_tracker_local_db_v1";
-const DEMO_ACTOR = { role: "admin", canManage: true, canWrite: true };
+const DEMO_ACTOR = { demo:true, openId:"demo", role: "admin", canManage: true, canWrite: true };
 
 const COLLECTION_KEY_MAP = {
   [COLLECTIONS.OUTPUTS]: "outputs",
@@ -50,15 +50,59 @@ function createLocalContext() {
     shift,
     nowStr: nowEast8Str(nowMs),
     nowMs,
-    operatorOpenId: "",
+    operatorOpenId: "demo",
   };
+}
+
+const ops = require("../../shared/operations");
+const C = COLLECTIONS;
+const tables = { ...COLLECTION_KEY_MAP, [C.FURNACES]: "furnaces", [C.RUNS]: "runs" };
+
+function localStore(db) {
+  const rows = (col) => db[tables[col] || col] || (db[tables[col] || col] = []);
+  return {
+    range:(col,start,end)=>rows(col).filter(r=>r.bizDate>=start && r.bizDate<=end),
+    master(col,code) {
+      if (!rows(col).some(r=>r.code===code && r.active!==false)) throw new BusinessError("基础资料不可用");
+    },
+    get: (col, id) => rows(col).find((r) => r._id === id),
+    list: (col, filter) => rows(col).filter((row) => Object.entries(filter).every(([k,v]) => row[k] === v)),
+    put(col, id, data) {
+      const row = this.get(col, id);
+      if (row) return Object.assign(row, data);
+      const created = { ...data, _id: id };
+      rows(col).push(created);
+      return created;
+    },
+    add(col, data) { return this.put(col, genId("entry"), data); },
+  };
+}
+
+let workQueue = Promise.resolve();
+function operate(payload) {
+  const run = workQueue.then(async () => {
+    const db = loadDb();
+    const token = payload.clientRequestId && "operate:" + payload.clientRequestId;
+    if (token && db.requestResults?.[token]) return db.requestResults[token];
+    const ctx = { ...createLocalContext(), operatorOpenId: "demo" };
+    const store = localStore(db);
+    const row = await ops.execute(store, payload, DEMO_ACTOR, ctx);
+    store.add(C.AUDIT, ops.auditEntry(ctx, payload.op, row._id, ctx.before, row, payload.reason));
+    if (token) db.requestResults = { ...db.requestResults, [token]: row };
+    saveDb(db);
+    return row;
+  });
+  workQueue = run.catch(() => {});
+  return run;
 }
 
 function mutate(action, payload, apply) {
   const db = loadDb();
   const key = payload.clientRequestId && `${action}:${payload.clientRequestId}`;
   if (key && db.requestResults?.[key]) return db.requestResults[key];
-  const result = apply(db, createLocalContext());
+  const ctx = createLocalContext();
+  const result = apply(db, ctx);
+  localStore(db).add(C.AUDIT, ops.auditEntry(ctx, action, result._id || result.id || payload.furnaceCode, ctx.before, result, payload.reason));
   if (key) {
     db.requestResults = db.requestResults || {};
     db.requestResults[key] = result;
@@ -70,6 +114,7 @@ function mutate(action, payload, apply) {
 function applySwitchInMemory(db, payload = {}, ctx = createLocalContext()) {
   const furnace = db.furnaces.find((f) => f.code === payload.furnaceCode);
   const plan = buildSwitchPlan(furnace, payload, ctx);
+  ctx.before = { ...furnace };
 
   if (plan.finishRunPatch) {
     const oldRun = db.runs.find((r) => r._id === plan.finishRunPatch.runId);
@@ -107,6 +152,8 @@ function addFurnaceRecord(db, ctx, prepare, payload, list, field, idPrefix) {
  */
 module.exports = {
   name: "local",
+  operate,
+  queryBook: (payload) => ops.query(localStore(loadDb()), payload, DEMO_ACTOR, createLocalContext()),
 
   resetDemoData() {
     const db = createSeedDatabase(todayEast8BizDate());
@@ -218,6 +265,7 @@ module.exports = {
     return mutate("saveEnergyRecord", payload, (db, ctx) => {
       const { bizDate, shift, data } = prepareEnergyUpsert(payload, ctx);
       const existing = selectEnergyRecord(db.energies.filter((row) => row.bizDate === bizDate && row.shift === shift));
+      ctx.before = existing && { ...existing };
       verifyEnergyRevision(existing, payload.expectedEnergyRevision);
       const patch = { ...data, deleted: false, revision: (existing?.revision || 0) + 1 };
       if (existing) return Object.assign(existing, patch);
@@ -232,6 +280,8 @@ module.exports = {
     return mutate("deleteRecord", { clientRequestId }, (db, ctx) => {
       const row = db[COLLECTION_KEY_MAP[collection]].find((item) => item._id === id);
       if (!row) throw new BusinessError("未找到该记录");
+      ctx.before = { ...row };
+      if (stateEvent(row)) throw new BusinessError("炉况变更不可单独撤销");
       if (!row.deleted) Object.assign(row, { deleted: true, deletedAt: ctx.nowStr, revision: (row.revision || 0) + 1 });
       return { deleted: true, id };
     });
@@ -255,7 +305,11 @@ module.exports = {
       const list = db[target.key];
       if (plan.kind === "reactivate" || plan.kind === "softRemove") {
         const hit = list.find((it) => it._id === plan.targetId);
-        if (hit) Object.assign(hit, plan.patch);
+        if (hit) {
+          ctx.before={...hit};
+          Object.assign(hit,plan.patch);
+          ctx.auditResult={...hit};
+        }
         return plan.result;
       }
       const _id = genId(target.prefix);

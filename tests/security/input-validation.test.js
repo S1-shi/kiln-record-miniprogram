@@ -118,6 +118,14 @@ describe("产量入参", () => {
 });
 
 describe("班次校验", () => {
+  test("仅省略班次时推断发生时段，非法值不能绕过校验", () => {
+    assert.equal(rules.shiftAt("2026-12-07 07:59:59"), "night");
+    assert.equal(rules.shiftAt("2026-12-07 08:00:00"), "day");
+    assert.equal(rules.shiftAt("2026-12-07 16:00:00"), "mid");
+    assert.throws(() => rules.shiftAt("2026-12-07 16:00:00", false), /请选择有效的班次/);
+    assert.throws(() => rules.shiftAt("2026-12-07 16:00:00", "day"), /发生时间与班次不符/);
+  });
+
   test("拒绝不存在的班次", () => {
     assert.throws(
       () => rules.prepareEventCreation(FURNACE, { furnaceCode: "F1", eventType: "开火", shift: "morning" }, ctx()),

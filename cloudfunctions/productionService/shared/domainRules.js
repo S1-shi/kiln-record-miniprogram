@@ -60,6 +60,13 @@ function recordTime(bizDate, payload, field, ctx) {
   return time;
 }
 
+function shiftAt(time, chosen) {
+  const clock = time.slice(11, 16);
+  const actual = clock < "08:00" ? "night" : clock < "16:00" ? "day" : "mid";
+  if (readShift(chosen, actual) !== actual) throw new BusinessError("发生时间与班次不符，请重新选择");
+  return actual;
+}
+
 function isBackfill(furnace, bizDate, time, ctx) {
   const stateTime = furnace.stateChangedAt || furnace.updatedAt || "";
   return bizDate < ctx.bizDate || time < stateTime;
@@ -139,8 +146,9 @@ function buildSwitchPlan(furnace, payload = {}, ctx = {}) {
         shift,
         furnaceCode: furnace.code,
         furnaceName: furnace.name,
-        runId: "",
+        runId: finishRunPatch?.runId || "",
         productCode: oldProduct,
+        stateChange: true,
         eventType: "停炉",
         eventTime,
         detail: readText(payload.detail) || (oldProduct ? `结束 ${oldProduct} 生产并停炉` : "停炉"),
@@ -185,6 +193,7 @@ function buildSwitchPlan(furnace, payload = {}, ctx = {}) {
       furnaceName: furnace.name,
       runId,
       productCode: targetProduct,
+      stateChange: true,
       eventType: isSwitch ? "转料" : "开炉",
       eventTime,
       detail:
@@ -209,8 +218,8 @@ function prepareOutputCreation(furnace, payload = {}, ctx = {}) {
   if (!furnace) throw new BusinessError("未找到对应窑炉");
 
   const bizDate = readBizDate(payload.bizDate, ctx.bizDate);
-  const shift = readShift(payload.shift, ctx.shift);
   const recordedAt = recordTime(bizDate, payload, "recordedAt", ctx);
+  const shift = shiftAt(recordedAt, payload.shift);
   const backfill = isBackfill(furnace, bizDate, recordedAt, ctx);
   const productCode = readText(payload.productCode) || (backfill ? "" : furnace.currentProduct);
   if (!productCode) throw new BusinessError("请先指定产品型号");
@@ -255,6 +264,15 @@ function prepareOutputCreation(furnace, payload = {}, ctx = {}) {
 /**
  * 校验并构建炉温巡检记录
  */
+function checkBatch(furnace, payload, backfill) {
+  if (backfill) return;
+  verifyFurnaceRevision(furnace, payload.expectedStateVersion);
+  const product = readText(payload.productCode);
+  if (furnace.currentRunId && product && product !== furnace.currentProduct) {
+    throw new BusinessError("型号与在产批次不一致，请核对炉况", "STALE_FURNACE");
+  }
+}
+
 function prepareTempCreation(furnace, payload = {}, ctx = {}) {
   if (!furnace) throw new BusinessError("请选择有效的窑炉");
 
@@ -269,6 +287,7 @@ function prepareTempCreation(furnace, payload = {}, ctx = {}) {
   const bizDate = readBizDate(payload.bizDate, ctx.bizDate);
   const measuredAt = recordTime(bizDate, payload, "measuredAt", ctx);
   const backfill = isBackfill(furnace, bizDate, measuredAt, ctx);
+  checkBatch(furnace, payload, backfill);
   return {
     bizDate,
     furnaceCode: payload.furnaceCode,
@@ -300,9 +319,13 @@ function prepareEventCreation(furnace, payload = {}, ctx = {}) {
   const bizDate = readBizDate(payload.bizDate, ctx.bizDate);
   const eventTime = recordTime(bizDate, payload, "eventTime", ctx);
   const backfill = isBackfill(furnace, bizDate, eventTime, ctx);
+  checkBatch(furnace, payload, backfill);
+  const historyOnly = ["停炉", "开炉", "转料"].includes(eventType);
+  if (historyOnly && !backfill) throw new BusinessError("请从看板调整炉况，以同步批次");
   return {
+    historyOnly,
     bizDate,
-    shift: readShift(payload.shift, ctx.shift),
+    shift: shiftAt(eventTime, payload.shift),
     furnaceCode: payload.furnaceCode,
     furnaceName: furnace.name,
     runId: backfill ? "" : furnace.currentRunId || "",
@@ -464,6 +487,7 @@ module.exports = {
   BusinessError,
   readBizDate,
   isBackfill,
+  shiftAt,
   verifyEnergyRevision,
   buildSwitchPlan,
   prepareOutputCreation,
