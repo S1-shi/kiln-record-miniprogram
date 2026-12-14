@@ -146,7 +146,7 @@ function buildSwitchPlan(furnace, payload = {}, ctx = {}) {
         shift,
         furnaceCode: furnace.code,
         furnaceName: furnace.name,
-        runId: "",
+        runId: finishRunPatch?.runId || "",
         productCode: oldProduct,
         stateChange: true,
         eventType: "停炉",

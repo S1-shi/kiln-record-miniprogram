@@ -21,6 +21,7 @@ async function readCurrentRun(transaction, furnace) {
 
 async function applySwitch(transaction, furnace, payload, ctx) {
   const plan = buildSwitchPlan(furnace, payload, ctx);
+  ctx.before = { ...furnace };
   if (plan.finishRunPatch) {
     const run = await readCurrentRun(transaction, furnace);
     const { patch } = plan.finishRunPatch;

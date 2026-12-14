@@ -242,5 +242,17 @@ module.exports = async function verifyFeatures() {
     assert.equal(correction.after.weightKg,25);
     assert.equal(calc.displayRecord({eventType:"停炉"},"eventTime",{role:"admin"}).canDelete,false);
   }
+  {
+    const stop=rules.buildSwitchPlan(furnace,{furnaceCode:"F1",actionType:"stop"},ctx);
+    assert.equal(stop.buildEventDoc().runId,furnace.currentRunId);
+    assert.equal(stop.buildResult().runId,"");
+    const row=await local.switchFurnaceState({furnaceCode:"F1",actionType:"stop"});
+    assert.equal(row.status,"stopped");
+    const trail=(await local.queryBook({kind:"audit",bizDate})).find(r=>r.action==="switchFurnaceState");
+    assert.equal(trail.before.currentRunId,"run_f1_nh");
+    assert.equal(trail.after.status,"stopped");
+    const batch=(await local.queryBook({kind:"trace",bizDate})).find(r=>r._id==="run_f1_nh");
+    assert(batch.events.includes("停炉"));
+  }
   console.log("[PASS] 扩展业务规则及操作回归");
 };

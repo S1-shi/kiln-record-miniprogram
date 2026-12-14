@@ -138,6 +138,8 @@ async function manageMasterData(payload, actor) {
         existingFurnaces: rows,
       });
       if (plan.kind === "reactivate" || plan.kind === "softRemove") {
+        ctx.before = await readDoc(transaction,colName,plan.targetId);
+        ctx.auditResult = { ...ctx.before,...plan.patch };
         await transaction.collection(colName).doc(plan.targetId).update({ data: plan.patch });
         return plan.result;
       }
@@ -153,8 +155,9 @@ async function setPluginEnabled(payload, actor) {
       ["output", "constructor", "prototype"].includes(id) || typeof enabled !== "boolean") {
     throw new BusinessError("无效的模块设置");
   }
-  return runMutation("setPluginEnabled", payload, actor, async (transaction) => {
+  return runMutation("setPluginEnabled", payload, actor, async (transaction,ctx) => {
     const settings = await readDoc(transaction, COLLECTIONS.SETTINGS, "plugins");
+    ctx.before = settings?.overrides || {};
     const overrides = { ...settings?.overrides, [id]: enabled };
     await transaction.collection(COLLECTIONS.SETTINGS).doc("plugins").set({ data: { overrides } });
     return overrides;

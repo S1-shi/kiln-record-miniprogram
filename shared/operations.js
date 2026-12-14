@@ -41,6 +41,7 @@ const recordFields = {
 };
 
 const { SHIFTS } = require("./constants");
+const { normalizeBizDateTime } = require("./date");
 const { stateEvent,selectEnergyRecord } = require("./recordData");
 const { roundNumber: round } = require("./reportCalc");
 
@@ -145,8 +146,8 @@ const readers = {
       result.push({_id:run._id,furnaceCode:run.furnaceCode,productCode:run.productCode,start:run.startTime,end:run.endTime,
         weight:round(outputs.reduce((sum,r)=>sum+r.weightKg,Number(run.initialWeightKg||0))),
         people:[...new Set(outputs.map(r=>r.leaderName).filter(Boolean))].join("、"),
-        temps:temps.map(t=>t.measuredAt+" "+(t.actualTemp ?? t.furnaceTemp ?? t.avgFurnaceTemp)+"℃").sort().join("\n"),
-        events:events.map(e=>e.eventTime+" "+e.eventType+" "+(e.detail||"")).sort().join("\n"),
+        temps:temps.map(t=>normalizeBizDateTime(t.bizDate,t.measuredAt)+" "+(t.actualTemp ?? t.furnaceTemp ?? t.avgFurnaceTemp)+"℃").sort().join("\n"),
+        events:events.map(e=>normalizeBizDateTime(e.bizDate,e.eventTime)+" "+e.eventType+" "+(e.detail||"")).sort().join("\n"),
         checks:checks.filter(c=>c.kind==="quality").map(c=>c.sample+" "+c.result+" "+(c.retest||c.note)).join("\n")});
     }
     return result;
@@ -203,7 +204,8 @@ const readers = {
     const results = await Promise.all(Object.keys(recordFields).map(async table => {
       const rows = await store.list(table, { bizDate });
       return rows.filter(r => !r.deleted).map(({operatorOpenId, deletedBy, ...r}) => ({
-        ...r, table, mine: !!actor.openId && actor.openId === operatorOpenId,
+        ...r, table, ...Object.fromEntries(["recordedAt","measuredAt","eventTime"].filter(k=>r[k])
+          .map(k=>[k,normalizeBizDateTime(r.bizDate,r[k])])), mine: !!actor.openId && actor.openId === operatorOpenId,
         editable: !stateEvent(r) && (actor.canManage || (actor.canWrite && !!actor.openId && actor.openId === operatorOpenId)),
       }));
     }));

@@ -102,7 +102,7 @@ function mutate(action, payload, apply) {
   if (key && db.requestResults?.[key]) return db.requestResults[key];
   const ctx = createLocalContext();
   const result = apply(db, ctx);
-  localStore(db).add(C.AUDIT, ops.auditEntry(ctx, action, result._id || result.id, ctx.before, result, payload.reason));
+  localStore(db).add(C.AUDIT, ops.auditEntry(ctx, action, result._id || result.id || payload.furnaceCode, ctx.before, result, payload.reason));
   if (key) {
     db.requestResults = db.requestResults || {};
     db.requestResults[key] = result;
@@ -114,6 +114,7 @@ function mutate(action, payload, apply) {
 function applySwitchInMemory(db, payload = {}, ctx = createLocalContext()) {
   const furnace = db.furnaces.find((f) => f.code === payload.furnaceCode);
   const plan = buildSwitchPlan(furnace, payload, ctx);
+  ctx.before = { ...furnace };
 
   if (plan.finishRunPatch) {
     const oldRun = db.runs.find((r) => r._id === plan.finishRunPatch.runId);
@@ -304,7 +305,11 @@ module.exports = {
       const list = db[target.key];
       if (plan.kind === "reactivate" || plan.kind === "softRemove") {
         const hit = list.find((it) => it._id === plan.targetId);
-        if (hit) Object.assign(hit, plan.patch);
+        if (hit) {
+          ctx.before={...hit};
+          Object.assign(hit,plan.patch);
+          ctx.auditResult={...hit};
+        }
         return plan.result;
       }
       const _id = genId(target.prefix);
