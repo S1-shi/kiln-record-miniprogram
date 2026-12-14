@@ -15,7 +15,7 @@
       <switch
         checked="{{item.enabled}}"
         disabled="{{item.required || !access.canManage || submitting}}"
-        color="#111827"
+        color="#0284C7"
         data-id="{{item.id}}"
         bindchange="onTogglePlugin"
       />

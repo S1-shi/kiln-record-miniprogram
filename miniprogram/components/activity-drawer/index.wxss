@@ -16,14 +16,14 @@
   right: 0;
   bottom: 0;
   left: 0;
-  background: rgba(28, 25, 23, 0.48);
+  background: var(--bg-backdrop);
 }
 
 .ad-drawer {
   position: relative;
   z-index: 1;
   width: 100%;
-  background: #f4f1ea;
+  background: var(--bg-page);
   border-radius: 28rpx 28rpx 0 0;
   padding: 28rpx 24rpx 40rpx;
   display: flex;
@@ -34,7 +34,7 @@
 .ad-empty {
   text-align: center;
   padding: 120rpx 24rpx;
-  color: #78716c;
+  color: var(--text-muted);
   font-size: 26rpx;
 }
 
@@ -49,13 +49,13 @@
   display: block;
   font-size: 32rpx;
   font-weight: 800;
-  color: #1c1917;
+  color: var(--text-primary);
 }
 
 .ad-sub {
   display: block;
   font-size: 23rpx;
-  color: #78716c;
+  color: var(--text-muted);
   margin-top: 4rpx;
 }
 
@@ -72,17 +72,17 @@
   height: 54rpx;
   padding: 0 18rpx;
   border-radius: 10rpx;
-  background: #ffffff;
-  border: 1rpx solid #d6cec0;
-  color: #44403c;
+  background: var(--bg-card);
+  border: 1rpx solid var(--border-input);
+  color: var(--text-secondary);
   font-size: 24rpx;
   font-weight: 600;
 }
 
 .ad-filter-btn--active {
-  background: #1e293b;
-  border-color: #1e293b;
-  color: #ffffff;
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-on-primary);
 }
 
 .ad-filter-arrow {
@@ -96,18 +96,19 @@
   align-items: center;
   justify-content: center;
   font-size: 38rpx;
-  color: #78716c;
-  background: #ffffff;
-  border: 1rpx solid #d6cec0;
+  color: var(--text-muted);
+  background: var(--bg-card);
+  border: 1rpx solid var(--border-input);
   border-radius: 50%;
 }
 
 .ad-filter-panel {
-  background: #ffffff;
-  border: 1rpx solid #ddd6c7;
+  background: var(--bg-card);
+  border: 1rpx solid var(--border-default);
   border-radius: 16rpx;
   padding: 20rpx;
   margin-bottom: 18rpx;
+  box-shadow: var(--shadow-card);
 }
 
 .ad-filter-group {
@@ -118,7 +119,7 @@
   display: block;
   font-size: 22rpx;
   font-weight: 600;
-  color: #78716c;
+  color: var(--text-muted);
   margin-bottom: 10rpx;
 }
 
@@ -127,18 +128,18 @@
   align-items: center;
   justify-content: space-between;
   padding-top: 14rpx;
-  border-top: 1rpx solid #f1ece2;
+  border-top: 1rpx solid var(--border-divider);
 }
 
 .ad-reset-btn {
   font-size: 24rpx;
-  color: #78716c;
+  color: var(--text-muted);
   padding: 6rpx 8rpx;
 }
 
 .ad-done-btn {
-  background: #1e293b;
-  color: #ffffff;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
   font-size: 24rpx;
   font-weight: 600;
   padding: 10rpx 24rpx;
@@ -151,17 +152,18 @@
 }
 
 .ad-item {
-  background: #ffffff;
-  border: 1rpx solid #e3dcce;
+  background: var(--bg-card);
+  border: 1rpx solid var(--border-default);
   border-radius: 14rpx;
+  box-shadow: var(--shadow-card);
   padding: 18rpx 20rpx;
   margin-bottom: 14rpx;
 }
 
 .ad-item--fresh {
-  background: #fffdf7;
-  border-color: #f3c978;
-  border-left: 8rpx solid #d97706;
+  background: var(--color-primary-tint);
+  border-color: var(--color-primary-border);
+  border-left: 8rpx solid var(--color-primary);
 }
 
 .ad-item-top {
@@ -182,15 +184,15 @@
   width: 12rpx;
   height: 12rpx;
   border-radius: 50%;
-  background: #d97706;
+  background: var(--color-primary);
   flex-shrink: 0;
 }
 
 .ad-fresh-pill {
   font-size: 20rpx;
   font-weight: 700;
-  color: #b45309;
-  background: #fef3c7;
+  color: var(--color-primary-pressed);
+  background: var(--color-primary-soft);
   padding: 2rpx 10rpx;
   border-radius: 999rpx;
   flex-shrink: 0;
@@ -198,27 +200,28 @@
 }
 
 .ad-time {
-  color: #78716c;
+  color: var(--text-muted);
   font-size: 23rpx;
   flex-shrink: 0;
 }
 
 .ad-furnace {
   font-weight: 700;
-  color: #1c1917;
+  color: var(--text-primary);
   flex-shrink: 0;
 }
 
 .ad-prod {
   font-size: 22rpx;
-  color: #57534e;
-  background: #f5f2eb;
+  color: var(--text-secondary);
+  background: var(--bg-subtle);
+  border: 1rpx solid var(--border-default);
   padding: 2rpx 12rpx;
   border-radius: 6rpx;
 }
 
 .ad-item-body {
   font-size: 26rpx;
-  color: #292524;
+  color: var(--text-secondary);
   line-height: 1.55;
 }

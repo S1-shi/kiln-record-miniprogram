@@ -4,7 +4,7 @@
   justify-content: space-between;
   gap: 20rpx;
   padding: 18rpx 0;
-  border-bottom: 1rpx solid #f1f5f9;
+  border-bottom: 1rpx solid var(--border-divider);
 }
 
 .plugin-row:last-child {
@@ -25,13 +25,14 @@
 .plugin-name {
   font-size: 28rpx;
   font-weight: 600;
-  color: #111827;
+  color: var(--text-primary);
 }
 
 .plugin-badge {
   font-size: 20rpx;
-  color: #64748b;
-  background: #f1f5f9;
+  font-weight: 600;
+  color: var(--color-primary-pressed);
+  background: var(--color-primary-soft);
   padding: 2rpx 10rpx;
   border-radius: 6rpx;
 }
@@ -39,13 +40,13 @@
 .plugin-desc {
   display: block;
   font-size: 23rpx;
-  color: #64748b;
+  color: var(--text-muted);
   margin-top: 4rpx;
 }
 
 .guide-box {
   font-size: 23rpx;
-  color: #64748b;
+  color: var(--text-muted);
   line-height: 1.8;
   margin-bottom: 20rpx;
 }

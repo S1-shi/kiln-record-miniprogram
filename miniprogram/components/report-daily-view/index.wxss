@@ -2,20 +2,20 @@
   display: flex;
   align-items: center;
   padding: 16rpx 8rpx;
-  border-bottom: 1rpx solid #f1f5f9;
+  border-bottom: 1rpx solid var(--border-divider);
   font-size: 25rpx;
 }
 
 .rdv-head {
   font-size: 22rpx;
-  color: #94a3b8;
+  color: var(--text-subtle);
   padding-top: 4rpx;
 }
 
 .rdv-total {
   border-bottom: none;
   font-weight: 700;
-  color: #111827;
+  color: var(--text-primary);
   padding-bottom: 4rpx;
 }
 
@@ -33,7 +33,7 @@
 
 .rdv-bold {
   font-weight: 600;
-  color: #111827;
+  color: var(--text-primary);
 }
 
 .rdv-f-head {
@@ -41,7 +41,7 @@
   justify-content: space-between;
   align-items: center;
   padding-bottom: 14rpx;
-  border-bottom: 1rpx solid #f1f5f9;
+  border-bottom: 1rpx solid var(--border-divider);
   margin-bottom: 14rpx;
 }
 
@@ -55,14 +55,15 @@
 .rdv-f-name {
   font-size: 30rpx;
   font-weight: 700;
+  color: var(--text-primary);
 }
 
 .rdv-prod {
   font-size: 22rpx;
   font-weight: 600;
-  color: #1e293b;
-  background: #ffffff;
-  border: 1rpx solid #cbd5e1;
+  color: var(--text-secondary);
+  background: var(--bg-subtle);
+  border: 1rpx solid var(--border-default);
   padding: 2rpx 12rpx;
   border-radius: 6rpx;
 }
@@ -70,11 +71,12 @@
 .rdv-f-sum {
   font-size: 28rpx;
   font-weight: 700;
+  color: var(--text-primary);
 }
 
 .rdv-shift {
   padding: 12rpx 0;
-  border-bottom: 1rpx solid #f8fafc;
+  border-bottom: 1rpx solid var(--border-divider);
 }
 
 .rdv-shift:last-child {
@@ -95,18 +97,19 @@
 }
 
 .rdv-weight {
-  background: #ffffff;
-  border: 1rpx solid #cbd5e1;
+  background: var(--bg-subtle);
+  border: 1rpx solid var(--border-input);
   border-radius: 8rpx;
   padding: 4rpx 14rpx;
   font-size: 24rpx;
-  color: #0f172a;
+  color: var(--text-primary);
 }
 
 .rdv-switch {
   width: 100%;
-  background: #fef9c3;
-  color: #854d0e;
+  background: var(--status-amber-bg);
+  border: 1rpx solid var(--status-amber-border);
+  color: var(--status-amber-text);
   border-radius: 8rpx;
   padding: 6rpx 12rpx;
   font-size: 22rpx;
@@ -116,7 +119,7 @@
 .rdv-notes {
   margin-top: 12rpx;
   padding-top: 12rpx;
-  border-top: 1rpx dashed #e2e8f0;
+  border-top: 1rpx dashed var(--border-input);
 }
 
 .rdv-note-item {

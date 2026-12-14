@@ -9,18 +9,18 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #ffffff;
-  border: 1rpx solid #cbd5e1;
-  color: #334155;
+  background: var(--bg-subtle);
+  border: 1rpx solid var(--border-input);
+  color: var(--text-secondary);
   border-radius: 14rpx;
   font-size: 27rpx;
   font-weight: 600;
 }
 
 .shift-btn--active {
-  background: #1e293b;
-  border-color: #1e293b;
-  color: #ffffff;
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-on-primary);
 }
 
 .prod-head {
@@ -31,7 +31,8 @@
 
 .prod-current {
   font-size: 22rpx;
-  color: #16a34a;
+  font-weight: 600;
+  color: var(--status-running-text);
   margin-bottom: 10rpx;
 }
 

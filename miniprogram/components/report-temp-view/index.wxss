@@ -4,7 +4,7 @@
 
 .rtv-row {
   padding: 18rpx 0;
-  border-bottom: 1rpx solid #f1f5f9;
+  border-bottom: 1rpx solid var(--border-divider);
 }
 
 .rtv-row:last-child {
@@ -28,21 +28,21 @@
 
 .rtv-name {
   font-weight: 600;
-  color: #111827;
+  color: var(--text-primary);
 }
 
 .rtv-prod {
   font-size: 22rpx;
   font-weight: 600;
-  color: #1e293b;
-  background: #ffffff;
-  border: 1rpx solid #cbd5e1;
+  color: var(--text-secondary);
+  background: var(--bg-subtle);
+  border: 1rpx solid var(--border-default);
   padding: 2rpx 12rpx;
   border-radius: 6rpx;
 }
 
 .rtv-del {
-  color: #dc2626;
+  color: var(--status-danger-text);
   padding: 2rpx 8rpx;
   font-size: 23rpx;
 }
@@ -54,8 +54,8 @@
 
 .rtv-cell {
   flex: 1;
-  background: #ffffff;
-  border: 1rpx solid #dce3ec;
+  background: var(--bg-subtle);
+  border: 1rpx solid var(--border-default);
   border-radius: 10rpx;
   padding: 12rpx;
   text-align: center;
@@ -69,6 +69,7 @@
 .rtv-v {
   font-size: 27rpx;
   font-weight: 700;
+  color: var(--text-primary);
 }
 
 .rtv-note {

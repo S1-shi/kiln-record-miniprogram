@@ -4,11 +4,12 @@
   justify-content: space-between;
   padding: 14rpx 20rpx;
   margin-bottom: 16rpx;
-  background: #e9eff7;
-  border: 1rpx solid #d4dfee;
+  background: var(--bg-card);
+  border: 1rpx solid var(--border-default);
   border-radius: 14rpx;
+  box-shadow: var(--shadow-card);
   font-size: 24rpx;
-  color: #334155;
+  color: var(--text-secondary);
 }
 
 .status-pill-left {
@@ -24,26 +25,27 @@
 }
 
 .pill-dot--cloud {
-  background: #16a34a;
+  background: var(--status-running);
 }
 
 .pill-dot--local {
-  background: #d97706;
+  background: var(--status-amber);
 }
 
-/* 顶部总览主卡：深炭蓝高对比，首屏第一视觉焦点 */
+/* 顶部总览主卡：天青明水亮色渐变，首屏通透焦点 */
 .kpi-card {
-  background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
-  border-color: #0f172a;
+  background: linear-gradient(135deg, var(--color-primary-bright) 0%, var(--color-primary) 100%);
+  border-color: var(--color-primary);
+  box-shadow: 0 12rpx 28rpx rgba(2, 132, 199, 0.22);
   padding: 28rpx 26rpx 22rpx;
-  color: #ffffff;
+  color: var(--color-on-primary);
 }
 
 .kpi-main {
   display: flex;
   justify-content: space-between;
   padding-bottom: 22rpx;
-  border-bottom: 1rpx solid rgba(255, 255, 255, 0.14);
+  border-bottom: 1rpx solid rgba(255, 255, 255, 0.24);
 }
 
 .kpi-block {
@@ -57,14 +59,14 @@
 
 .kpi-label {
   font-size: 23rpx;
-  color: #cbd5e1;
+  color: rgba(255, 255, 255, 0.9);
   margin-bottom: 6rpx;
 }
 
 .kpi-big {
   font-size: 48rpx;
   font-weight: 800;
-  color: #ffffff;
+  color: var(--color-on-primary);
   letter-spacing: -1rpx;
 }
 
@@ -83,11 +85,11 @@
 
 .ks-name {
   font-size: 22rpx;
-  color: #94a3b8;
+  color: rgba(255, 255, 255, 0.8);
 }
 
 .ks-val {
   font-size: 27rpx;
   font-weight: 700;
-  color: #f8fafc;
+  color: var(--color-on-primary);
 }
