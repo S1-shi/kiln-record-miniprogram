@@ -1,0 +1,38 @@
+name: CI
+
+# 只做合并门禁：不部署、不上传体验版。
+# 小程序正式上线仍需人工在微信后台提交审核，云函数部署也保持手动。
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    # 这里的作业名会直接作为 required status check 的名称，务必保持为 verify，
+    # 与分支保护规则里配置的 check 名一致；改名会导致 PR 永远等不到通过的检查。
+    name: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # 与微信云开发的生产运行时保持同一大版本，避免"CI 绿了线上炸"。
+          # 若云函数环境仍为 Node 16，请改成 16 并自行确认测试语法兼容性。
+          node-version: "20"
+
+      # 项目零第三方依赖，无需 npm install。
+      - name: shared 三份副本一致性
+        run: node scripts/check-shared.mjs
+
+      - name: 单元测试与集成测试
+        run: node scripts/run-tests.js

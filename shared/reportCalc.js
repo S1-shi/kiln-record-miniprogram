@@ -12,7 +12,11 @@ function roundNumber(value, digits = 2) {
 }
 
 function escapeCsvCell(value) {
-  const raw = value === null || value === undefined ? "" : String(value);
+  const isNumber = typeof value === "number" && Number.isFinite(value);
+  let raw = value === null || value === undefined ? "" : String(value);
+  // Excel 会把以 = + - @ 开头的单元格当公式执行。这些字段来自用户输入，
+  // 必须前置单引号强制按文本处理；数字保持数值形态，避免负号被误伤。
+  if (!isNumber && /^[=+\-@\t]/.test(raw)) raw = `'${raw}`;
   return /[",\r\n]/.test(raw) ? `"${raw.replace(/"/g, '""')}"` : raw;
 }
 

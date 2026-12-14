@@ -1,0 +1,16 @@
+{
+  "name": "kiln-record-miniprogram",
+  "version": "1.0.0",
+  "private": true,
+  "description": "窑炉生产记录小程序：本地单元测试与集成测试（零运行时依赖，使用 node:test）",
+  "scripts": {
+    "test": "node scripts/run-tests.js",
+    "test:smoke": "node scripts/run-tests.js tests/smoke",
+    "test:regression": "node scripts/run-tests.js tests/regression",
+    "test:acceptance": "node scripts/run-tests.js tests/acceptance",
+    "test:performance": "node scripts/run-tests.js tests/performance",
+    "test:security": "node scripts/run-tests.js tests/security",
+    "check:shared": "node scripts/check-shared.mjs",
+    "verify": "node scripts/check-shared.mjs && node scripts/run-tests.js"
+  }
+}
