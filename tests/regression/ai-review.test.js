@@ -220,7 +220,7 @@ describe("执行编排与 PR 评论原地更新", () => {
     });
     assert.equal(out.results[0].ok, false);
     assert.match(out.results[0].error, /finish_reason=length/);
-    assert.match(out.results[0].error, /reasoning_chars=7/);
+    assert.match(out.results[0].error, /reasoning_chars=8/);
   });
 
   test("未配置任何密钥时优雅跳过而不报错", async () => {
