@@ -1,119 +1,122 @@
-<view class="page-container">
-  <view class="card" wx:if="{{access.role}}">
-    <view class="section-title">生产管理</view>
-    <view class="book-links">
-    <navigator class="btn btn-secondary" wx:if="{{access.canManage || access.role === 'leader'}}" url="/pages/book/index?kind=costs">生产费用</navigator>
-    <navigator class="btn btn-secondary" wx:if="{{access.role}}" url="/pages/book/index?kind=tasks">今日待办</navigator>
-    <navigator class="btn btn-secondary" wx:if="{{access.role}}" url="/pages/book/index?kind=gaps">漏填检查</navigator>
-    <navigator class="btn btn-secondary" wx:if="{{access.role}}" url="/pages/book/index?kind=trace">批次追溯</navigator>
-    <navigator class="btn btn-secondary" wx:if="{{access.role}}" url="/pages/book/index?kind=service">设备维修与保养</navigator>
-    <navigator class="btn btn-secondary" wx:if="{{access.role}}" url="/pages/book/index?kind=issues">异常上报与处理</navigator>
-    <navigator class="btn btn-secondary" wx:if="{{access.role}}" url="/pages/book/index?kind=quality">质检与复检</navigator>
-    <navigator class="btn btn-secondary" wx:if="{{access.role}}" url="/pages/book/index?kind=finished">成品库存</navigator>
-    <navigator class="btn btn-secondary" wx:if="{{access.role}}" url="/pages/book/index?kind=raw">原料库存</navigator>
-    <navigator class="btn btn-secondary" wx:if="{{access.role}}" url="/pages/book/index?kind=plans">生产计划</navigator>
-    <navigator class="btn btn-secondary" wx:if="{{access.role}}" url="/pages/book/index?kind=handover">电子交接班</navigator>
-    <navigator class="btn btn-secondary" wx:if="{{access.role}}" url="/pages/book/index?kind=history">历史记录与纠错</navigator>
-    <navigator class="btn btn-secondary" wx:if="{{access.canManage}}" url="/pages/book/index?kind=employees">员工及权限</navigator>
-    <navigator class="btn btn-secondary" wx:if="{{access.canManage || access.role === 'leader'}}" url="/pages/book/index?kind=audit">操作日志</navigator>
-    </view>
-  </view>
-  <view class="card" wx:if="{{access.canManage || access.role === 'leader'}}">
-    <view class="section-title">交班与紧急异常提醒</view>
-    <block wx:if="{{access.noticeTemplate}}">
-      <view class="muted">仅提醒下一次新交班或紧急异常。重复授权不会叠加。</view>
-      <button class="btn btn-primary" bindtap="subscribe" disabled="{{submitting}}">订阅一次</button>
-      <button class="btn btn-secondary" bindtap="subscribe" data-stop="yes" disabled="{{submitting}}">停止提醒</button>
-    </block>
-    <view class="muted" wx:else>当前环境未开启订阅，请使用看板待办。</view>
-  </view>
-  <view class="card" wx:if="{{access.role && plugins.length}}">
-    <view class="section-header">
-      <text class="section-title">功能插件管理</text>
-      <text class="muted">{{modeInfo.mode === 'cloud' ? '全厂共享' : '本机演示'}}</text>
-    </view>
-    <view class="plugin-row" wx:for="{{plugins}}" wx:key="id">
-      <view class="plugin-info">
-        <view class="plugin-title-row">
-          <text class="plugin-name">{{item.title}}</text>
-          <text class="plugin-badge" wx:if="{{item.required}}">核心</text>
-        </view>
-        <text class="plugin-desc">{{item.description}}</text>
+<view class="page-container settings">
+  <seg-tabs wx:if="{{access.role}}" class="settings-tabs" tabs="{{tabs}}" active-id="{{tab}}" bind:change="onTabChange" />
+
+  <block wx:for="{{groups}}" wx:key="title" wx:for-item="group">
+    <view wx:if="{{tab === group.tab}}" class="menu-section {{group.quick ? 'daily' : ''}}">
+      <view class="menu-heading">
+        <text>{{group.title}}</text>
+        <text class="mode" wx:if="{{group.quick}}">{{modeInfo.label}}</text>
       </view>
-      <switch
-        checked="{{item.enabled}}"
-        disabled="{{item.required || !access.canManage || submitting}}"
-        color="#0284C7"
-        data-id="{{item.id}}"
-        bindchange="onTogglePlugin"
-      />
+      <view class="menu-links">
+        <navigator wx:for="{{group.links}}" wx:key="kind" class="menu-link" hover-class="menu-pressed"
+          url="/pages/book/index?kind={{item.kind}}">
+          <view class="glyph glyph-{{item.kind}}" aria-hidden="true"></view>
+          <text>{{item.label}}</text>
+          <view class="chevron" wx:if="{{!group.quick}}" aria-hidden="true"></view>
+        </navigator>
+      </view>
     </view>
+  </block>
+
+  <block wx:if="{{tab === 'system' || !access.role}}">
+    <view class="card" wx:if="{{access.canManage || access.role === 'leader'}}">
+      <view class="section-title">交班与异常提醒</view>
+      <block wx:if="{{access.noticeTemplate}}">
+        <view class="muted">仅提醒下一次新交班或紧急异常。重复授权不会叠加。</view>
+        <view class="btn-row">
+          <button class="btn btn-primary flex-1" bindtap="subscribe" disabled="{{submitting}}">订阅一次</button>
+          <button class="btn btn-secondary flex-1" bindtap="subscribe" data-stop="yes" disabled="{{submitting}}">停止提醒</button>
+        </view>
+      </block>
+      <view class="muted" wx:else>当前环境未开启订阅，请使用看板待办。</view>
+    </view>
+    <view class="card" wx:if="{{access.role && plugins.length}}">
+      <view class="section-header">
+        <text class="section-title">录入模块</text>
+        <text class="muted">{{modeInfo.mode === 'cloud' ? '全厂共享' : '本机演示'}}</text>
+      </view>
+      <view class="plugin-row" wx:for="{{plugins}}" wx:key="id">
+        <view class="plugin-info">
+          <view class="plugin-title-row">
+            <text class="plugin-name">{{item.title}}</text>
+            <text class="plugin-badge" wx:if="{{item.required}}">核心</text>
+          </view>
+          <text class="plugin-desc">{{item.description}}</text>
+        </view>
+        <switch
+          checked="{{item.enabled}}"
+          disabled="{{item.required || !access.canManage || submitting}}"
+          color="#0284C7"
+          data-id="{{item.id}}"
+          bindchange="onTogglePlugin"
+        />
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="section-header">
+        <text class="section-title">数据环境</text>
+        <text class="muted">{{modeInfo.label}}</text>
+      </view>
+      <view class="guide-box" wx:if="{{!access.role && access.openId}}">
+        <view>把以下 OpenID 发给管理员开通权限。开通后重新进入小程序。</view>
+        <text user-select="{{true}}">{{access.openId}}</text>
+      </view>
+      <view class="btn-row" wx:if="{{modeInfo.mode === 'local' || (modeInfo.mode === 'cloud' && access.canManage)}}">
+        <button class="btn btn-sm btn-primary flex-1" wx:if="{{modeInfo.mode === 'cloud'}}" disabled="{{submitting}}" bindtap="onInitCloud">初始化云端集合</button>
+        <button class="btn btn-sm btn-secondary flex-1 reset-demo" bindtap="onResetDemo" wx:if="{{modeInfo.mode === 'local'}}" disabled="{{submitting}}">
+          重置演示数据
+        </button>
+      </view>
+    </view>
+  </block>
+
+  <view wx:if="{{access.role}}" hidden="{{tab !== 'master'}}">
+    <master-tag-card
+      entity="furnace"
+      title="窑炉与产线"
+      subtitle="{{furnaces.length}} 台"
+      items="{{furnaces}}"
+      label-key="name"
+      removable="{{false}}"
+      editable="{{access.canManage}}"
+      disabled="{{submitting}}"
+      placeholder="新增窑炉，如 6号炉"
+      empty-tip="请输入窑炉名称"
+      reset-token="{{resetTokens.furnace}}"
+      bind:add="onAddMasterItem"
+    />
+
+    <master-tag-card
+      entity="product"
+      title="产品型号"
+      subtitle="{{access.canManage ? '点 × 隐藏' : ''}}"
+      items="{{products}}"
+      label-key="code"
+      removable="{{true}}"
+      editable="{{access.canManage}}"
+      disabled="{{submitting}}"
+      placeholder="新增产品型号，如 H-999"
+      empty-tip="请输入产品型号"
+      reset-token="{{resetTokens.product}}"
+      bind:add="onAddMasterItem"
+      bind:remove="onRemoveMasterItem"
+    />
+
+    <master-tag-card
+      entity="staff"
+      title="班组长名单"
+      subtitle="{{access.canManage ? '点 × 移除' : ''}}"
+      items="{{staff}}"
+      label-key="name"
+      removable="{{true}}"
+      editable="{{access.canManage}}"
+      disabled="{{submitting}}"
+      placeholder="新增班组长姓名"
+      empty-tip="请输入班组长姓名"
+      reset-token="{{resetTokens.staff}}"
+      bind:add="onAddMasterItem"
+      bind:remove="onRemoveMasterItem"
+    />
   </view>
-
-  <view class="card">
-    <view class="section-header">
-      <text class="section-title">存储驱动与云开发</text>
-      <text class="muted">{{modeInfo.label}}</text>
-    </view>
-    <view class="guide-box" wx:if="{{!access.role && access.openId}}">
-      <view>把以下 OpenID 发给管理员开通权限。开通后重新进入小程序。</view>
-      <text user-select="{{true}}">{{access.openId}}</text>
-    </view>
-    <view class="btn-row" wx:if="{{modeInfo.mode === 'local' || (modeInfo.mode === 'cloud' && access.canManage)}}">
-      <button class="btn btn-sm btn-primary flex-1" wx:if="{{modeInfo.mode === 'cloud'}}" disabled="{{submitting}}" bindtap="onInitCloud">初始化云端集合</button>
-      <button class="btn btn-sm btn-secondary flex-1" bindtap="onResetDemo" wx:if="{{modeInfo.mode === 'local'}}" disabled="{{submitting}}">
-        重置演示数据
-      </button>
-    </view>
-  </view>
-
-  <master-tag-card
-    wx:if="{{access.role}}"
-    entity="furnace"
-    title="窑炉 / 产线"
-    subtitle="{{furnaces.length}} 台"
-    items="{{furnaces}}"
-    label-key="name"
-    removable="{{false}}"
-    editable="{{access.canManage}}"
-    disabled="{{submitting}}"
-    placeholder="新增窑炉，如 6号炉"
-    empty-tip="请输入窑炉名称"
-    reset-token="{{resetTokens.furnace}}"
-    bind:add="onAddMasterItem"
-  />
-
-  <master-tag-card
-    wx:if="{{access.role}}"
-    entity="product"
-    title="产品型号字典"
-    subtitle="{{access.canManage ? '点 × 隐藏' : ''}}"
-    items="{{products}}"
-    label-key="code"
-    removable="{{true}}"
-    editable="{{access.canManage}}"
-    disabled="{{submitting}}"
-    placeholder="新增产品型号，如 H-999"
-    empty-tip="请输入产品型号"
-    reset-token="{{resetTokens.product}}"
-    bind:add="onAddMasterItem"
-    bind:remove="onRemoveMasterItem"
-  />
-
-  <master-tag-card
-    wx:if="{{access.role}}"
-    entity="staff"
-    title="班组长名单"
-    subtitle="{{access.canManage ? '点 × 移除' : ''}}"
-    items="{{staff}}"
-    label-key="name"
-    removable="{{true}}"
-    editable="{{access.canManage}}"
-    disabled="{{submitting}}"
-    placeholder="新增班组长姓名"
-    empty-tip="请输入班组长姓名"
-    reset-token="{{resetTokens.staff}}"
-    bind:add="onAddMasterItem"
-    bind:remove="onRemoveMasterItem"
-  />
 </view>

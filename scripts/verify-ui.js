@@ -244,9 +244,36 @@ async function verifyRuntimeAndExport(app) {
   }
 }
 
+async function verifySettingsNavigation() {
+  const settings = createPage("../miniprogram/pages/settings/index");
+  const getAccess = dataService.getAccess;
+  const { books } = require("../miniprogram/pages/book/books");
+  try {
+    const entries = () => settings.data.groups.flatMap(group => group.links.map(link => link.kind));
+    dataService.getAccess = async () => ({ role: "admin", canManage: true });
+    await settings.loadData();
+    assert.equal(settings.data.tab, "production");
+    assert.deepEqual(entries().sort(), Object.keys(books).sort());
+    settings.onTabChange({ detail: { id: "system" } });
+    assert.equal(settings.data.tab, "system");
+    for (const role of ["leader", "operator", "viewer", ""]) {
+      dataService.getAccess = async () => ({ role, canManage: false });
+      await settings.loadData();
+      assert(!entries().includes("employees"));
+      assert.equal(entries().includes("costs"), role === "leader");
+      assert.equal(entries().includes("audit"), role === "leader");
+      assert.equal(entries().includes("handover"), !!role);
+      if (!role) assert.deepEqual(entries(), []);
+    }
+  } finally {
+    dataService.getAccess = getAccess;
+  }
+}
+
 async function verifyMiniProgramRuntime() {
   const app = getApp();
   await verifyPageConcurrency(app);
+  await verifySettingsNavigation();
   verifyEnergyDraft();
   await verifyRuntimeAndExport(app);
 }

@@ -115,4 +115,11 @@ const books = {
     }),
   },
 };
-module.exports = { books, field };
+
+function permitted(access, spec) {
+  if (spec.admin) return access.canManage;
+  if (spec.manager) return access.canManage || access.role === "leader";
+  return !!access.role;
+}
+
+module.exports = { books, field, permitted };

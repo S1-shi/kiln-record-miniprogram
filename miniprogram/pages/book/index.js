@@ -1,13 +1,7 @@
 const service = require("../../core/dataService");
 const ui = require("../../utils/ui");
 const { todayEast8BizDate } = require("../../shared/date");
-const { books } = require("./books");
-
-function permitted(access, spec) {
-  if (spec.admin) return access.canManage;
-  if (spec.manager) return access.canManage || access.role === "leader";
-  return !!access.role;
-}
+const { books, permitted } = require("./books");
 
 Page({
   data: { rows: [], fields: [], actions: [], search: "", submitting: false, loading: true },
