@@ -72,6 +72,7 @@ Page({
         activities,
         report: {
           grandTotalWeightKg: report.grandTotalWeightKg || 0,
+          gasCount: report.gasCount || 0,
           grandTotalGasM3: report.grandTotalGasM3 || 0,
           shiftSummaries: report.shiftSummaries || [],
           furnaceReports,

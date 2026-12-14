@@ -25,5 +25,10 @@ module.exports = async function verifyFeatures() {
     assert.throws(() => rules.prepareTempCreation(furnace, { ...sample,actualTemp:900,expectedStateVersion:1 },ctx), /状态/);
     assert.throws(() => rules.prepareEventCreation(furnace, { ...sample,productCode:"X",eventType:"加料" },ctx), /在产/);
   }
+  {
+    const report = calc.buildDailyReport({ bizDate, energies:[{shift:"day",gasM3:0}] });
+    assert.deepEqual(report.shiftSummaries.map(s=>s.hasEnergy),[true,false,false]);
+    assert.ok(calc.generateDailyCsv(report).includes("未录入"));
+  }
   console.log("[PASS] 扩展业务规则及操作回归");
 };

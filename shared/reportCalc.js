@@ -131,6 +131,7 @@ function buildDailyReport({
       leaderName: s.defaultLeader,
       totalWeightKg: 0,
       gasM3: 0,
+      hasEnergy: false,
     };
   });
 
@@ -138,6 +139,7 @@ function buildDailyReport({
     const item = selectEnergyRecord(energies.filter((row) => row.shift === code));
     if (!item || item.deleted) return;
     energyByShift[code] = item;
+    shiftTotalsMap[code].hasEnergy = true;
     shiftTotalsMap[code].gasM3 = roundNumber(item.gasM3 || 0);
     if (item.leaderName) shiftTotalsMap[code].leaderName = item.leaderName;
   });
@@ -260,6 +262,7 @@ function buildDailyReport({
     bizDate,
     grandTotalWeightKg,
     grandTotalGasM3,
+    gasCount: shiftSummaries.filter((s) => s.hasEnergy).length,
     shiftSummaries,
     furnaceReports,
     runSummaries,
@@ -330,9 +333,9 @@ function generateDailyCsv(report) {
   pushRow([]);
   pushRow(["班次汇总", "班次", "班组长", "班次总产量(kg)", "班次天然气(m³)"]);
   (report.shiftSummaries || []).forEach((s) => {
-    pushRow(["", s.name, s.leaderName, s.totalWeightKg, s.gasM3]);
+    pushRow(["", s.name, s.leaderName, s.totalWeightKg, s.hasEnergy ? s.gasM3 : "未录入"]);
   });
-  pushRow(["全厂总计", "", "", report.grandTotalWeightKg, report.grandTotalGasM3]);
+  pushRow([report.gasCount < 3 ? "全厂总计（气耗未齐）" : "全厂总计", "", "", report.grandTotalWeightKg, report.grandTotalGasM3]);
 
   if (report.runSummaries && report.runSummaries.length) {
     pushRow([]);
