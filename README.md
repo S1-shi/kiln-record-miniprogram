@@ -132,16 +132,18 @@ node ./scripts/verify.js
 ### 2. 自动 AI PR 审查（`.github/workflows/ai-review.yml`）
 
 - 独立于 `verify` 门禁，仅对非 Draft PR 自动发表并原地更新 `github-actions[bot]` 审查评论，**不阻塞合并**。
-- **安全隔离**：只检出受信任基线分支（`base.sha`）的 `scripts/ai-review/` 脚本，PR diff 仅通过 GitHub API 作为纯数据拉取，且自动去重 `shared/` 同步副本、使用随机 nonce 标签防止 Prompt 注入。
+- **Pi 只读 Agent 审查引擎（默认）**：使用 `@earendil-works/pi-coding-agent@1.10.0` 在 PR 代码快照目录内以只读工具（`read / grep / find / ls`）主动查阅完整函数与跨文件调用链，避免单看 diff 产生误报；编排脚本仍从受信任 `base.sha` 检出，且 Pi 子进程不持有 `GITHUB_TOKEN`。
 - 在仓库 `Settings → Secrets and variables → Actions` 配置任意一个模型密钥即可生效，未配置时自动跳过：
 
 | 类型 | 名称 | 说明 |
 | --- | --- | --- |
-| Secret | `DEEPSEEK_API_KEY` | 启用 DeepSeek 审查（默认模型 `deepseek-flash`，默认 `reasoning_effort=high`，思考耗尽输出预算时自动降级重试） |
-| Secret | `GEMINI_API_KEY` | 启用 Gemini 审查（默认模型 `gemini-3.8-flash`，默认 `thinking_level=high`） |
+| Secret | `DEEPSEEK_API_KEY` | 启用 DeepSeek 审查（默认模型 `deepseek-flash`，Pi 原生 1M 上下文 / 384K 输出，默认 `thinking=max`） |
+| Secret | `GEMINI_API_KEY` | 启用 Gemini 审查（默认模型 `gemini-3.8-flash`，默认 `thinking=high`） |
+| Variable | `AI_REVIEW_ENGINE` | 审查引擎：`pi`（默认，只读 Agent 查码）或 `api`（直连单轮 HTTP 兜底） |
 | Variable | `AI_REVIEW_MODE` | 多模型模式：`parallel`（默认，双模型互审）或 `fallback`（主备降级） |
 | Variable | `AI_REVIEW_PRIMARY` | 优先模型：`deepseek`（默认）或 `gemini` |
-| Variable | `DEEPSEEK_MODEL` / `GEMINI_MODEL` | 可选覆盖默认模型 ID（另支持 `*_BASE_URL`、`AI_REVIEW_MAX_*` 等微调变量） |
+| Variable | `DEEPSEEK_THINKING_LEVEL` | 可选调整 DeepSeek 思考档位：`low` / `high` / `max`（默认 `max`，兼容 `DEEPSEEK_REASONING_EFFORT`） |
+| Variable | `DEEPSEEK_MODEL` / `GEMINI_MODEL` | 可选覆盖默认模型 ID（另支持 `*_BASE_URL`、`AI_REVIEW_TIMEOUT_MS`、`AI_REVIEW_MAX_*` 等变量） |
 
 ## 如何扩展一个新记录插件
 

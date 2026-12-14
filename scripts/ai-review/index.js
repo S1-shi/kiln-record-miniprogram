@@ -7,15 +7,23 @@
  * 工作流：
  * 1. 从 GitHub Actions 事件读取 PR 上下文；未配置任何模型密钥时优雅跳过。
  * 2. 翻页拉取 PR 变更文件（支持 Link 翻页与上限显式标记）并过滤/去重/截断 diff。
- * 3. 调用已配置的模型（支持 DeepSeek / Gemini，单模型或双模型并行/降级）。
- * 4. 仅原地更新 github-actions[bot] 自己发布的带标记评论，避免被他人评论劫持；
+ * 3. 默认使用 Pi Coding Agent（只读工具 `read,grep,find,ls`）在 PR 快照目录内深度审查，
+ *    也支持通过 `AI_REVIEW_ENGINE=api` 切换为直连 HTTP API 模式。
+ * 4. 仅原地更新 github-actions[bot] 自己发布的带标记评论，并对输出做密钥脱敏；
  *    若 PATCH 返回 403/404 则自动降级为新建评论，保证审查结果不丢失。
  */
 
 const { readFileSync } = require("node:fs");
 const { resolveConfiguredProviders, runProviders } = require("./providers");
+const { DEFAULT_PI_TIMEOUT_MS, maskSecrets } = require("./piRunner");
 const { prepareDiffContext } = require("./diff");
-const { COMMENT_MARKER, SYSTEM_PROMPT, buildUserPrompt, renderReviewComment } = require("./prompt");
+const {
+  COMMENT_MARKER,
+  SYSTEM_PROMPT,
+  AGENT_SYSTEM_PROMPT,
+  buildUserPrompt,
+  renderReviewComment,
+} = require("./prompt");
 
 const GITHUB_API_BASE = "https://api.github.com";
 const BOT_COMMENT_AUTHOR = "github-actions[bot]";
@@ -139,7 +147,14 @@ async function upsertReviewComment({
   return data;
 }
 
-async function runReviewPipeline({ event, env = process.env, fetchImpl = fetch, logger = console }) {
+async function runReviewPipeline({
+  event,
+  env = process.env,
+  fetchImpl = fetch,
+  piRunnerImpl,
+  spawnImpl,
+  logger = console,
+}) {
   const pr = event?.pull_request;
   const repoFullName = event?.repository?.full_name || env.GITHUB_REPOSITORY || "";
   if (!pr || !repoFullName.includes("/")) {
@@ -158,6 +173,8 @@ async function runReviewPipeline({ event, env = process.env, fetchImpl = fetch, 
     throw new Error("缺少 GITHUB_TOKEN 环境变量");
   }
 
+  const engine = (env.AI_REVIEW_ENGINE || "pi").trim().toLowerCase() === "api" ? "api" : "pi";
+  const workspaceDir = (env.AI_REVIEW_WORKSPACE || process.cwd()).trim();
   const [owner, repo] = repoFullName.split("/");
   const prNumber = pr.number;
   const { files, capped } = await listPullRequestFiles({ owner, repo, prNumber, token, fetchImpl });
@@ -179,13 +196,20 @@ async function runReviewPipeline({ event, env = process.env, fetchImpl = fetch, 
       baseRef: pr.base?.ref || "main",
       headRef: pr.head?.ref || "",
       diffContext,
+      engine,
     });
 
     const outcome = await runProviders(providers, {
       mode,
-      systemPrompt: SYSTEM_PROMPT,
+      engine,
+      workspaceDir,
+      piBin: (env.AI_REVIEW_PI_BIN || "pi").trim(),
+      baseEnv: env,
+      piRunnerImpl,
+      spawnImpl,
+      systemPrompt: engine === "pi" ? AGENT_SYSTEM_PROMPT : SYSTEM_PROMPT,
       userPrompt,
-      timeoutMs: Number(env.AI_REVIEW_TIMEOUT_MS) || undefined,
+      timeoutMs: Number(env.AI_REVIEW_TIMEOUT_MS) || (engine === "pi" ? DEFAULT_PI_TIMEOUT_MS : undefined),
       maxTokens: Number(env.AI_REVIEW_MAX_OUTPUT_TOKENS) || undefined,
       fetchImpl,
     });
@@ -193,18 +217,25 @@ async function runReviewPipeline({ event, env = process.env, fetchImpl = fetch, 
     results = outcome.results;
   }
 
-  const commentBody = renderReviewComment({
+  const rawCommentBody = renderReviewComment({
     headSha: pr.head?.sha || "",
     mode,
+    engine,
     diffContext,
     results,
   });
 
+  const commentBody = maskSecrets(rawCommentBody, [
+    env.DEEPSEEK_API_KEY,
+    env.GEMINI_API_KEY,
+    token,
+  ]);
+
   await upsertReviewComment({ owner, repo, prNumber, body: commentBody, token, fetchImpl });
 
   const summary = results.map((r) => `${r.label}(${r.model}): ${r.ok ? "ok" : "fail"}`).join(", ");
-  logger.log(`PR #${prNumber} 审查评论已更新${summary ? ` [${summary}]` : ""}`);
-  return { skipped: false, mode, diffContext, results, commentBody };
+  logger.log(`PR #${prNumber} 审查评论已更新 [${engine}]${summary ? ` [${summary}]` : ""}`);
+  return { skipped: false, engine, mode, diffContext, results, commentBody };
 }
 
 async function main() {

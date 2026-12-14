@@ -8,6 +8,9 @@
 
 const { test, describe } = require("node:test");
 const assert = require("node:assert/strict");
+const { EventEmitter } = require("node:events");
+const { readFileSync } = require("node:fs");
+const path = require("node:path");
 
 const {
   resolveOpenAiChatUrl,
@@ -15,8 +18,19 @@ const {
   resolveConfiguredProviders,
   runProviders,
 } = require("../../scripts/ai-review/providers");
+const {
+  maskSecrets,
+  buildPiArgs,
+  buildSanitizedPiEnv,
+  runPiReview,
+} = require("../../scripts/ai-review/piRunner");
 const { prepareDiffContext } = require("../../scripts/ai-review/diff");
-const { COMMENT_MARKER, buildUserPrompt, renderReviewComment } = require("../../scripts/ai-review/prompt");
+const {
+  COMMENT_MARKER,
+  AGENT_SYSTEM_PROMPT,
+  buildUserPrompt,
+  renderReviewComment,
+} = require("../../scripts/ai-review/prompt");
 const {
   BOT_COMMENT_AUTHOR,
   listPullRequestFiles,
@@ -61,12 +75,19 @@ describe("模型提供方与 URL 归一化", () => {
     );
   });
 
-  test("仅配置 DEEPSEEK_API_KEY 时默认选用 deepseek-flash（reasoning_effort=high）", () => {
+  test("仅配置 DEEPSEEK_API_KEY 时默认选用 deepseek-flash（thinking=max）", () => {
     const list = resolveConfiguredProviders({ DEEPSEEK_API_KEY: "sk-test" });
     assert.equal(list.length, 1);
     assert.equal(list[0].id, "deepseek");
     assert.equal(list[0].model, "deepseek-flash");
-    assert.equal(list[0].reasoningEffort, "high");
+    assert.equal(list[0].reasoningEffort, "max");
+    assert.equal(list[0].thinkingLevel, "max");
+
+    const overridden = resolveConfiguredProviders({
+      DEEPSEEK_API_KEY: "sk-test",
+      DEEPSEEK_THINKING_LEVEL: "high",
+    });
+    assert.equal(overridden[0].thinkingLevel, "high");
   });
 
   test("同时配置两个密钥时遵循 AI_REVIEW_PRIMARY 顺序", () => {
@@ -266,7 +287,7 @@ describe("分页拉取、评论防劫持与执行编排", () => {
     assert.equal(out.results[1].text, "Gemini 兜底审查通过");
   });
 
-  test("端到端流程：调用 DeepSeek 并原地 PATCH 机器人自己的评论", async () => {
+  test("端到端流程（api 模式）：调用 DeepSeek 并原地 PATCH 机器人自己的评论", async () => {
     const requests = [];
     const fetchImpl = async (url, init = {}) => {
       const method = init.method || "GET";
@@ -308,21 +329,87 @@ describe("分页拉取、评论防劫持与执行编排", () => {
       env: {
         GITHUB_TOKEN: "gh-token",
         DEEPSEEK_API_KEY: "sk-deepseek",
+        AI_REVIEW_ENGINE: "api",
       },
       fetchImpl,
       logger: { log() {} },
     });
 
     assert.equal(res.skipped, false);
+    assert.equal(res.engine, "api");
     const dsCall = requests.find((r) => r.url === "https://api.deepseek.com/chat/completions");
     assert.equal(dsCall.body.model, "deepseek-flash");
-    assert.equal(dsCall.body.max_tokens, 65536);
-    assert.equal(dsCall.body.reasoning_effort, "high");
+    assert.equal(dsCall.body.max_tokens, 131072);
+    assert.equal(dsCall.body.reasoning_effort, "max");
 
     const patchCall = requests.find((r) => r.method === "PATCH");
     assert.ok(patchCall && patchCall.url.endsWith("/99"), "应跳过伪造评论并 PATCH 机器人自身评论");
     assert.ok(patchCall.body.body.includes(COMMENT_MARKER));
     assert.ok(patchCall.body.body.includes("deepseek-flash"));
+  });
+
+  test("端到端流程（默认 pi 模式）：以只读 Pi Agent 审查并脱敏后更新 PR 评论", async () => {
+    const requests = [];
+    let receivedPiOptions = null;
+
+    const fetchImpl = async (url, init = {}) => {
+      const method = init.method || "GET";
+      requests.push({ method, url, body: init.body ? JSON.parse(init.body) : null });
+
+      if (url.endsWith("/pulls/11/files?per_page=100&page=1")) {
+        return jsonResponse([
+          { filename: "shared/reportCalc.js", status: "modified", additions: 4, deletions: 1, patch: "@@ -1 +1 @@\n+const v = 1;" },
+        ]);
+      }
+      if (url.endsWith("/issues/11/comments?per_page=100&page=1")) {
+        return jsonResponse([]);
+      }
+      if (method === "POST" && url.endsWith("/issues/11/comments")) {
+        return jsonResponse({ id: 201 });
+      }
+      throw new Error(`未预期的请求：${method} ${url}`);
+    };
+
+    const res = await runReviewPipeline({
+      event: {
+        repository: { full_name: "kuonyuma/qw-kiln-record" },
+        pull_request: {
+          number: 11,
+          title: "feat: pi review test",
+          body: "测试 Pi 审查",
+          base: { ref: "main" },
+          head: { ref: "feat/pi", sha: "abcdef1234567890" },
+        },
+      },
+      env: {
+        GITHUB_TOKEN: "ghp_secret_token_999",
+        DEEPSEEK_API_KEY: "sk-secret-deepseek-999",
+        AI_REVIEW_WORKSPACE: "/tmp/pr-snapshot",
+      },
+      fetchImpl,
+      piRunnerImpl: async (opts) => {
+        receivedPiOptions = opts;
+        return {
+          text: "### 结论\n- 可合并（模拟回显 sk-secret-deepseek-999）",
+          usage: null,
+        };
+      },
+      logger: { log() {} },
+    });
+
+    assert.equal(res.skipped, false);
+    assert.equal(res.engine, "pi");
+    assert.equal(receivedPiOptions.provider.id, "deepseek");
+    assert.equal(receivedPiOptions.provider.thinkingLevel, "max");
+    assert.equal(receivedPiOptions.workspaceDir, "/tmp/pr-snapshot");
+    assert.equal(receivedPiOptions.systemPrompt, AGENT_SYSTEM_PROMPT);
+
+    const postCall = requests.find((r) => r.method === "POST");
+    assert.ok(postCall);
+    assert.ok(postCall.body.body.includes("Pi Agent（只读查码）"));
+    assert.ok(postCall.body.body.includes("thinking=`max`"));
+    assert.ok(!postCall.body.body.includes("sk-secret-deepseek-999"), "评论正文必须脱敏密钥");
+    assert.ok(postCall.body.body.includes("***"));
   });
 
   test("思考模式耗尽 max_tokens 时自动降级 reasoning_effort 重试一次并成功返回", async () => {
@@ -425,9 +512,146 @@ describe("分页拉取、评论防劫持与执行编排", () => {
     });
     assert.ok(md.includes("仅拉取前 1000 个"));
     assert.ok(md.includes("部分截断 1 个"));
-    assert.ok(md.includes("超限未送审 2 个"));
+    assert.ok(md.includes("超限未内联 2 个"));
     assert.ok(md.includes("| DeepSeek | `deepseek-flash` | ✅ 完成 | 1.2s |"));
     assert.ok(md.includes("| Gemini | `gemini-3.8-flash` | ⚠️ 失败 | 0.5s |"));
     assert.ok(md.includes("DS意见"));
+  });
+});
+
+describe("Pi Agent 只读审查执行器（scripts/ai-review/piRunner.js）", () => {
+  test("构建只读 CLI 参数并正确映射 DeepSeek / Gemini 提供方", () => {
+    const dsArgs = buildPiArgs({
+      providerId: "deepseek",
+      model: "deepseek-flash",
+      thinkingLevel: "max",
+      agentDir: "/tmp/agent",
+      systemPrompt: "review prompt",
+    });
+    assert.ok(dsArgs.includes("--print"));
+    assert.ok(dsArgs.includes("--no-session"));
+    assert.ok(dsArgs.includes("--offline"));
+    assert.ok(dsArgs.includes("--no-extensions"));
+    assert.ok(dsArgs.includes("--no-mcp"));
+    assert.ok(dsArgs.includes("--no-context-files"));
+    assert.ok(dsArgs.includes("--no-approve"));
+    assert.equal(dsArgs[dsArgs.indexOf("--tools") + 1], "read,grep,find,ls");
+    assert.equal(dsArgs[dsArgs.indexOf("--provider") + 1], "deepseek");
+    assert.equal(dsArgs[dsArgs.indexOf("--model") + 1], "deepseek-flash");
+    assert.equal(dsArgs[dsArgs.indexOf("--thinking") + 1], "max");
+
+    const gmArgs = buildPiArgs({
+      providerId: "gemini",
+      model: "gemini-3.8-flash",
+      thinkingLevel: "high",
+      agentDir: "/tmp/agent",
+      systemPrompt: "",
+    });
+    assert.equal(gmArgs[gmArgs.indexOf("--provider") + 1], "google");
+    assert.equal(gmArgs[gmArgs.indexOf("--thinking") + 1], "high");
+  });
+
+  test("子进程环境变量剥离 GITHUB_TOKEN 与其他模型密钥", () => {
+    const env = buildSanitizedPiEnv(
+      { envKey: "DEEPSEEK_API_KEY", apiKey: "sk-ds-123456" },
+      {
+        PATH: "/usr/bin",
+        GITHUB_TOKEN: "ghp_should_not_leak",
+        GEMINI_API_KEY: "gm-other-secret",
+        RANDOM_SECRET: "nope",
+      }
+    );
+    assert.equal(env.DEEPSEEK_API_KEY, "sk-ds-123456");
+    assert.equal(env.PI_OFFLINE, "1");
+    assert.equal(env.PATH, "/usr/bin");
+    assert.equal(env.GITHUB_TOKEN, undefined);
+    assert.equal(env.GEMINI_API_KEY, undefined);
+    assert.equal(env.RANDOM_SECRET, undefined);
+  });
+
+  test("通过 stdin 传 prompt、支持自定义 baseUrl models.json 并脱敏错误输出", async () => {
+    let captured = null;
+    let writtenModelsJson = null;
+
+    const createFakeSpawn = ({ exitCode = 0, out = "", err = "" }) => (bin, args, opts) => {
+      const child = new EventEmitter();
+      child.stdout = new EventEmitter();
+      child.stderr = new EventEmitter();
+      child.stdout.setEncoding = () => {};
+      child.stderr.setEncoding = () => {};
+      child.kill = () => {};
+      let stdinBuf = "";
+      child.stdin = {
+        on() {},
+        end(data) {
+          stdinBuf += String(data || "");
+          const agentDir = args[args.indexOf("--agent-dir") + 1];
+          try {
+            writtenModelsJson = JSON.parse(readFileSync(path.join(agentDir, "models.json"), "utf8"));
+          } catch {
+            writtenModelsJson = null;
+          }
+          captured = { bin, args, opts, stdinBuf };
+          queueMicrotask(() => {
+            if (out) child.stdout.emit("data", out);
+            if (err) child.stderr.emit("data", err);
+            child.emit("close", exitCode, null);
+          });
+        },
+      };
+      return child;
+    };
+
+    const okRes = await runPiReview({
+      provider: {
+        id: "deepseek",
+        model: "deepseek-flash",
+        envKey: "DEEPSEEK_API_KEY",
+        apiKey: "sk-ds-super-secret",
+        thinkingLevel: "max",
+        baseUrl: "https://proxy.example/v1",
+      },
+      systemPrompt: "sys",
+      userPrompt: "diff payload here",
+      workspaceDir: "/tmp/pr",
+      baseEnv: { PATH: "/usr/bin", GITHUB_TOKEN: "ghp_secret" },
+      spawnImpl: createFakeSpawn({ exitCode: 0, out: "### 结论\n- 可合并\n" }),
+    });
+
+    assert.equal(okRes.text, "### 结论\n- 可合并");
+    assert.equal(captured.stdinBuf, "diff payload here");
+    assert.equal(captured.opts.cwd, "/tmp/pr");
+    assert.equal(captured.opts.env.GITHUB_TOKEN, undefined);
+    assert.deepEqual(writtenModelsJson, {
+      providers: { deepseek: { baseUrl: "https://proxy.example/v1" } },
+    });
+
+    await assert.rejects(
+      () =>
+        runPiReview({
+          provider: {
+            id: "deepseek",
+            model: "deepseek-flash",
+            envKey: "DEEPSEEK_API_KEY",
+            apiKey: "sk-ds-super-secret",
+            thinkingLevel: "max",
+          },
+          systemPrompt: "sys",
+          userPrompt: "diff",
+          workspaceDir: "/tmp/pr",
+          spawnImpl: createFakeSpawn({
+            exitCode: 1,
+            err: "auth failed with sk-ds-super-secret",
+          }),
+        }),
+      (error) => {
+        assert.match(error.message, /exit=1/);
+        assert.ok(!error.message.includes("sk-ds-super-secret"));
+        assert.ok(error.message.includes("***"));
+        return true;
+      }
+    );
+
+    assert.equal(maskSecrets("token=abc123456", ["abc123456"]), "token=***");
   });
 });
