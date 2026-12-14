@@ -16,6 +16,23 @@
     runs="{{report.runSummaries}}"
   />
 
+  <view wx:if="{{ready && activeTab === 'temp' && codes.length}}" class="card">
+    <view class="section-header">
+      <picker range="{{codes}}" data-code="yes" bindchange="draw"><view class="picker-box">{{code}} ▾</view></picker>
+      <picker range="{{series}}" bindchange="draw"><view class="picker-box">{{series[metric]}} ▾</view></picker>
+    </view>
+    <view wx:if="{{chart.points.length}}">
+      <view class="muted">{{chart.min}} ～ {{chart.max}} ℃ · {{chart.points.length}} 个采样点</view>
+      <view class="plot">
+        <view wx:for="{{chart.events}}" wx:key="index" class="mark" style="left:{{item.x}}rpx"></view>
+        <view wx:for="{{chart.lines}}" wx:key="index" class="stroke" style="left:{{item.x}}rpx;top:{{item.y}}rpx;width:{{item.width}}rpx;transform:rotate({{item.angle}}deg)"></view>
+        <view wx:for="{{chart.points}}" wx:key="index" class="point" style="left:{{item.x}}rpx;top:{{item.y}}rpx"></view>
+      </view>
+      <view class="section-header muted"><text>08:00</text><text>20:00</text><text>次日 08:00</text></view>
+    </view>
+    <view wx:else class="muted">当日该项暂无温度记录</view>
+    <text wx:for="{{chart.events}}" wx:key="index" style="color:var(--status-amber-text)">┊ {{item.label}}　</text>
+  </view>
   <report-temp-view
     wx:if="{{ready && activeTab === 'temp'}}"
     temperatures="{{report.temperatures}}"

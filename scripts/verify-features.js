@@ -163,5 +163,12 @@ module.exports = async function verifyFeatures() {
     assert.equal(r.costs.material,32.32);
     assert.equal(r.costs.sum,calc.roundNumber(21.5+32.32+r.energy.gas));
   }
+  {
+    const {curve}=require("../miniprogram/utils/curve");
+    const chart=curve({temperatures:[{measuredAt:bizDate+" 08:00:00",actualTemp:100},{measuredAt:bizDate+" 20:00:00",actualTemp:200}].map(r=>({...r,furnaceCode:"F1"})),events:[{eventTime:bizDate+" 01:00:00",eventType:"加料",furnaceCode:"F1"}]},"F1","actualTemp");
+    assert.equal(chart.lines.length,1);
+    assert.equal(chart.points[1].x,300);
+    assert.equal(chart.events[0].x,425);
+  }
   console.log("[PASS] 扩展业务规则及操作回归");
 };

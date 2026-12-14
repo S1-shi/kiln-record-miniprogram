@@ -1,1 +1,7 @@
 /* 报表各子视图样式已分别内聚在 report-*-view 组件中 */
+
+.plot {position:relative;width:600rpx;height:200rpx;background:var(--bg-card);margin:24rpx auto}
+.stroke,.point,.mark {position:absolute}
+.stroke {transform-origin:left center;height:3rpx;background:var(--color-primary-pressed)}
+.point {height:12rpx;width:12rpx;margin:-5rpx;border-radius:50%;background:var(--color-primary-pressed)}
+.mark {height:100%;border-left:2rpx dashed var(--status-amber-text)}

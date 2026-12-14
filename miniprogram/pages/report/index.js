@@ -11,6 +11,7 @@ Page({
     submitting: false,
     loadError: "",
     reportTabs: [],
+    series:["实际温度","炉温","平均炉温"],metric:0,
     activeTab: "daily",
     showEnergy: true,
     report: {
@@ -59,7 +60,9 @@ Page({
       if (seq !== this._loadSeq || bizDate !== this.data.bizDate) return;
       registry.applyCloudOverrides(report.pluginOverrides);
       this.syncReportTabs();
-      this.setData({ report, ready: true });
+      const codes=(report.furnaceReports || []).map(f=>f.furnaceCode);
+      this.setData({ report, ready: true,codes,code:report.temperatures?.[0]?.furnaceCode || codes[0] || "" });
+      if (codes.length) this.draw();
     } catch (err) {
       if (seq === this._loadSeq && bizDate === this.data.bizDate) {
         this.setData({ loadError: err.message || "加载报表失败" });
@@ -74,6 +77,14 @@ Page({
     return this.loadReport();
   },
 
+  draw(e) {
+    if (e) {
+      const index=Number(e.detail.value);
+      this.setData(e.currentTarget.dataset.code ? {code:this.data.codes[index]} : {metric:index});
+    }
+    const {report,code,metric}=this.data;
+    this.setData({chart:require("../../utils/curve").curve(report,code,["actualTemp","furnaceTemp","avgFurnaceTemp"][metric])});
+  },
   onTabChange(e) {
     this.setData({ activeTab: e.detail.id });
   },
