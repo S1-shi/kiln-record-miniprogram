@@ -1,8 +1,8 @@
 name: ai-review
 
 # 独立于 ci.yml 的 verify 门禁：仅自动发表/更新 PR 审查评论，不阻塞合并。
-# 安全隔离：只检出受信任基线分支（base.sha）中的审查脚本，PR diff 仅通过 GitHub API
-# 当作纯数据拉取，不在带密钥的环境中检出或执行 PR 分支代码。
+# 默认使用 Pi Coding Agent（@earendil-works/pi-coding-agent）以只读工具（read/grep/find/ls）
+# 深入核对 PR 代码快照与跨文件调用链，默认模型 deepseek-flash（thinking=max）。
 
 on:
   pull_request:
@@ -21,22 +21,40 @@ jobs:
     name: ai-review
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - name: 检出受信任基线脚本
+        uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: base
 
+      - name: 检出待审查 PR 代码快照（只读数据）
+        uses: actions/checkout@v4
+        with:
+          ref: refs/pull/${{ github.event.pull_request.number }}/head
+          path: pr
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: 清理 PR 快照 Git 元数据
+        run: rm -rf pr/.git
+
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
+
+      - name: 安装 Pi Agent CLI
+        if: vars.AI_REVIEW_ENGINE != 'api'
+        run: npm install --global @earendil-works/pi-coding-agent@1.10.0 --no-audit --no-fund
 
       - name: 运行 AI PR 审查
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          AI_REVIEW_ENGINE: ${{ vars.AI_REVIEW_ENGINE || 'pi' }}
+          AI_REVIEW_WORKSPACE: ${{ github.workspace }}/pr
           AI_REVIEW_MODE: ${{ vars.AI_REVIEW_MODE }}
           AI_REVIEW_PRIMARY: ${{ vars.AI_REVIEW_PRIMARY }}
           AI_REVIEW_MAX_DIFF_CHARS: ${{ vars.AI_REVIEW_MAX_DIFF_CHARS }}
@@ -45,6 +63,7 @@ jobs:
           AI_REVIEW_TIMEOUT_MS: ${{ vars.AI_REVIEW_TIMEOUT_MS }}
           DEEPSEEK_MODEL: ${{ vars.DEEPSEEK_MODEL }}
           DEEPSEEK_BASE_URL: ${{ vars.DEEPSEEK_BASE_URL }}
+          DEEPSEEK_THINKING_LEVEL: ${{ vars.DEEPSEEK_THINKING_LEVEL }}
           DEEPSEEK_REASONING_EFFORT: ${{ vars.DEEPSEEK_REASONING_EFFORT }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
           GEMINI_BASE_URL: ${{ vars.GEMINI_BASE_URL }}

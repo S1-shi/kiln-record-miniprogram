@@ -3,16 +3,18 @@
 /**
  * 可插拔 AI 审查模型提供方注册表。
  *
- * 设计原则：
- * - 零第三方依赖，仅使用 Node 20 内置 fetch 与 AbortSignal.timeout。
- * - 默认开启已配置密钥的模型：当前仅配置 DEEPSEEK_API_KEY 时自动只跑 DeepSeek，
- *   后续补上 GEMINI_API_KEY 即可无缝启用双模型互审或主备降级，无需改代码。
- * - 严格避免在异常信息中回显任何密钥。
+ * 支持两种执行引擎：
+ * - `pi`（默认）：通过 Pi Coding Agent（@earendil-works/pi-coding-agent）执行只读多轮查码审查，
+ *   原生利用 DeepSeek V4.1 Flash（1M 上下文 / 384K 最大输出 / thinking=max）与 Gemini 3.8 Flash。
+ * - `api`（直连兜底）：零依赖 Node 20 内置 fetch 单轮调用，适合无 Pi CLI 环境。
  */
+
+const { DEFAULT_PI_TIMEOUT_MS, runPiReview } = require("./piRunner");
 
 const DEFAULT_TIMEOUT_MS = 300_000;
 const DEFAULT_MAX_OUTPUT_TOKENS = 65_536;
-const DEFAULT_DEEPSEEK_REASONING_EFFORT = "high";
+const DEFAULT_DEEPSEEK_MAX_OUTPUT_TOKENS = 131_072;
+const DEFAULT_DEEPSEEK_REASONING_EFFORT = "max";
 const DEFAULT_GEMINI_THINKING_LEVEL = "high";
 
 const DEEPSEEK_EFFORT_FALLBACK = {
@@ -63,6 +65,7 @@ const PROVIDERS = {
     async review({ apiKey, model, baseUrl, reasoningEffort, systemPrompt, userPrompt, timeoutMs, maxTokens, fetchImpl }) {
       const endpoint = resolveOpenAiChatUrl(baseUrl, "https://api.deepseek.com");
       const initialEffort = (reasoningEffort || DEFAULT_DEEPSEEK_REASONING_EFFORT).trim().toLowerCase();
+      const effectiveMaxTokens = maxTokens || DEFAULT_DEEPSEEK_MAX_OUTPUT_TOKENS;
       const deadline = Date.now() + timeoutMs;
       const minRetryBudgetMs = Math.min(15_000, Math.max(100, Math.floor(timeoutMs / 4)));
 
@@ -71,7 +74,7 @@ const PROVIDERS = {
         const remainingMs = Math.max(1, deadline - Date.now());
         const requestBody = {
           model,
-          max_tokens: maxTokens,
+          max_tokens: effectiveMaxTokens,
           reasoning_effort: effort,
           messages: [
             { role: "system", content: systemPrompt },
@@ -140,7 +143,7 @@ const PROVIDERS = {
     async review({ apiKey, model, baseUrl, thinkingLevel, systemPrompt, userPrompt, timeoutMs, maxTokens, fetchImpl }) {
       const endpoint = (baseUrl || "https://generativelanguage.googleapis.com/v1/interactions").trim();
       const generationConfig = {
-        max_output_tokens: maxTokens,
+        max_output_tokens: maxTokens || DEFAULT_MAX_OUTPUT_TOKENS,
       };
       const level = (thinkingLevel || DEFAULT_GEMINI_THINKING_LEVEL).trim().toLowerCase();
       if (level) {
@@ -193,13 +196,21 @@ function resolveConfiguredProviders(env = process.env) {
       const def = PROVIDERS[id];
       const apiKey = (env[def.envKey] || "").trim();
       if (!apiKey) return null;
+
+      const deepseekLevel = (
+        env.DEEPSEEK_THINKING_LEVEL ||
+        env.DEEPSEEK_REASONING_EFFORT ||
+        DEFAULT_DEEPSEEK_REASONING_EFFORT
+      ).trim();
+      const geminiLevel = (env.GEMINI_THINKING_LEVEL || DEFAULT_GEMINI_THINKING_LEVEL).trim();
+
       return {
         ...def,
         apiKey,
         model: (env[def.envModel] || def.defaultModel).trim(),
         baseUrl: (env[def.envBaseUrl] || "").trim(),
-        reasoningEffort: id === "deepseek" ? (env.DEEPSEEK_REASONING_EFFORT || DEFAULT_DEEPSEEK_REASONING_EFFORT).trim() : "",
-        thinkingLevel: id === "gemini" ? (env.GEMINI_THINKING_LEVEL || DEFAULT_GEMINI_THINKING_LEVEL).trim() : "",
+        reasoningEffort: id === "deepseek" ? deepseekLevel : "",
+        thinkingLevel: id === "deepseek" ? deepseekLevel : geminiLevel,
       };
     })
     .filter(Boolean);
@@ -207,23 +218,43 @@ function resolveConfiguredProviders(env = process.env) {
 
 async function executeProvider(provider, options) {
   const startedAt = Date.now();
+  const engine = (options.engine || "api").trim().toLowerCase();
+
   try {
-    const result = await provider.review({
-      apiKey: provider.apiKey,
-      model: provider.model,
-      baseUrl: provider.baseUrl,
-      reasoningEffort: provider.reasoningEffort,
-      thinkingLevel: provider.thinkingLevel,
-      systemPrompt: options.systemPrompt,
-      userPrompt: options.userPrompt,
-      timeoutMs: options.timeoutMs || DEFAULT_TIMEOUT_MS,
-      maxTokens: options.maxTokens || DEFAULT_MAX_OUTPUT_TOKENS,
-      fetchImpl: options.fetchImpl || fetch,
-    });
+    let result;
+    if (engine === "pi") {
+      const piRunner = options.piRunnerImpl || runPiReview;
+      result = await piRunner({
+        provider,
+        systemPrompt: options.systemPrompt,
+        userPrompt: options.userPrompt,
+        workspaceDir: options.workspaceDir,
+        timeoutMs: options.timeoutMs || DEFAULT_PI_TIMEOUT_MS,
+        piBin: options.piBin || "pi",
+        baseEnv: options.baseEnv || process.env,
+        spawnImpl: options.spawnImpl,
+      });
+    } else {
+      result = await provider.review({
+        apiKey: provider.apiKey,
+        model: provider.model,
+        baseUrl: provider.baseUrl,
+        reasoningEffort: provider.reasoningEffort,
+        thinkingLevel: provider.thinkingLevel,
+        systemPrompt: options.systemPrompt,
+        userPrompt: options.userPrompt,
+        timeoutMs: options.timeoutMs || DEFAULT_TIMEOUT_MS,
+        maxTokens: options.maxTokens || undefined,
+        fetchImpl: options.fetchImpl || fetch,
+      });
+    }
+
     return {
       id: provider.id,
       label: provider.label,
       model: provider.model,
+      thinkingLevel: provider.thinkingLevel || provider.reasoningEffort || "",
+      engine,
       ok: true,
       text: result.text,
       usage: result.usage,
@@ -234,6 +265,8 @@ async function executeProvider(provider, options) {
       id: provider.id,
       label: provider.label,
       model: provider.model,
+      thinkingLevel: provider.thinkingLevel || provider.reasoningEffort || "",
+      engine,
       ok: false,
       error: err instanceof Error ? err.message : String(err),
       durationMs: Date.now() - startedAt,
@@ -260,6 +293,7 @@ async function runProviders(providers, options) {
 module.exports = {
   DEFAULT_TIMEOUT_MS,
   DEFAULT_MAX_OUTPUT_TOKENS,
+  DEFAULT_DEEPSEEK_MAX_OUTPUT_TOKENS,
   DEFAULT_DEEPSEEK_REASONING_EFFORT,
   DEFAULT_GEMINI_THINKING_LEVEL,
   PROVIDERS,
