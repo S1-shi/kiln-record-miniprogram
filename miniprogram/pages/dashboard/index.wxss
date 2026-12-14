@@ -1,3 +1,22 @@
+.tasks-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 0 22rpx;
+  margin-bottom: 16rpx;
+  border-radius: 14rpx;
+  background: var(--color-primary-pressed);
+  color: var(--bg-card);
+  font-weight: 600;
+}
+
+.tasks-hint {
+  font-size: 25rpx;
+  font-weight: 400;
+  color: var(--color-primary-soft);
+}
+
 .status-pill {
   display: flex;
   align-items: center;

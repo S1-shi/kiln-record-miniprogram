@@ -46,6 +46,10 @@ async function verifyPageConcurrency(app) {
     await Promise.all(dashboards);
     assert.equal(dashboard.data.bizDate, last);
     assert.equal(dashboard.data.report.grandTotalWeightKg, 55);
+    assert.equal(typeof dashboard.scan, "undefined", "看板应移除扫码录入");
+    const { consumeRecordIntent } = require("../miniprogram/core/navigationIntent");
+    dashboard.onQuickRecord({ detail: { furnaceCode: "F3", pluginId: "temp" } });
+    assert.deepEqual(consumeRecordIntent(), { furnaceCode: "F3", pluginId: "temp", bizDate: last });
     const reports = [report.onDateChange(selectDate(first)), report.onDateChange(selectDate(last))];
     reportRequests.get(last)({ bizDate: last, grandTotalWeightKg: 22 });
     reportRequests.get(first)({ bizDate: first, grandTotalWeightKg: 3 });
