@@ -1,6 +1,6 @@
 # 窑炉生产记录小程序（微信云开发 · 模块化 / 组件化 / 插件化）
 
-面向窑炉产线场景的极简生产记录小程序，覆盖**产量称重（支持班中转料与跨天批次自动汇总）**、**炉温巡检（含异常温度防呆）**、**工艺事件流**、**班次天然气消耗**与 **CSV 报表导出**。
+面向窑炉产线场景的极简生产记录小程序（天青明水明亮设计系统），覆盖**产量称重（支持班中转料、历史补录与跨天批次自动汇总）**、**炉温巡检（含异常温度防呆）**、**工艺事件流**、**班次天然气消耗**、**多角色权限与幂等审计**以及 **本机 CSV 报表导出（含公式注入防护）**。
 
 ## 架构设计
 
@@ -10,36 +10,138 @@ shared/                          # 单一真相源（前后端共享纯函数与
 ├── date.js                      # 生产日推算（含东八区无状态推算）与时间组装
 ├── domainRules.js               # 统一校验、自动开炉/转料状态机、软删除与文档构建
 ├── recordData.js                # 历史批次匹配、燃气版本与旧数据去重
-└── reportCalc.js                # 班次时间轴、跨天批次聚合与 CSV 生成
+└── reportCalc.js                # 班次时间轴、跨天批次聚合与 CSV 生成（含公式注入中和）
 
 cloudfunctions/productionService/
-├── index.js                     # Action 路由注册中心
+├── index.js                     # Action 路由注册与统一鉴权入口
 ├── shared/                      # 由 scripts/sync-shared.ps1 自动同步的共享副本
-├── lib/db.js                    # 云数据库分页拉取与上下文封装
+├── lib/                         # 基础能力层（access 权限 / db 分页 / mutation 幂等事务 / productionRuns 批次聚合）
 └── handlers/                    # 按业务域拆分的薄处理器（master / furnace / records / report）
 
 miniprogram/
+├── app.wxss                     # 天青明水（Sky Cyan）CSS Design Tokens 与全局简约样式
 ├── shared/                      # 由 scripts/sync-shared.ps1 自动同步的共享副本
 ├── core/
 │   ├── pluginRegistry.js        # 插件注册中心（动态启停、报表 Tab、快捷入口、动态分类）
 │   ├── navigationIntent.js      # 跨 Tab 页快捷录入意图管理
 │   ├── dataService.js           # 统一数据门面
 │   └── storage/                 # 可插拔存储驱动（cloudAdapter / localAdapter / seedData）
-├── plugins/                     # 4 个高内聚业务插件（output / temp / event / energy）
+├── plugins/                     # 4 个高内聚业务插件（output / temp / event / energy）与注册入口
 ├── components/                  # 16 个职责单一的基础 UI、动态抽屉、表单与报表视图组件
 ├── utils/                       # 动态流聚合、状态色板、CSV 导出与统一 UI 反馈
 └── pages/                       # 4 个极薄页面编排层（dashboard / record / report / settings）
+
+tests/                           # 零依赖自动化测试套件（node:test，详见 tests/README.md）
+├── smoke/                       # 核心主流程冒烟测试
+├── regression/                  # 跨日班次、幂等事务、报表规则、AI 审查与 PR/流程防呆回归
+├── acceptance/                  # 报表恒等式与 CSV 导出验收
+├── performance/                 # 真实规模下纯计算性能基准
+├── security/                    # 角色越权、入参校验与 CSV 公式注入防护
+└── helpers/                     # 内存云函数夹具与测试数据工厂
+
+scripts/                         # 同步、验证、防呆开发链路与 AI PR 审查脚本
+├── sync-shared.ps1              # 同步根目录 shared/*.js 至小程序端与云函数端
+├── check-shared.mjs             # 校验三端 shared/ 字节级一致
+├── run-tests.js                 # 单进程运行 tests/ 下全部 *.test.js
+├── verify.js                    # 架构边界、WXML 组件双向绑定、云函数与页面运行时回归（含 verify-cloud / verify-ui）
+├── check-pr-body.js             # PR 描述正文规范校验（接入 CI 门禁）
+├── check-base-sync.js           # PR 基线新鲜度校验（防止基于旧 main 提 PR）
+├── dev-flow.js                  # 一键防呆开发链路（同步远端 main -> 建分支 -> 同步 -> 校验并提 PR）
+└── ai-review/                   # 独立自托管 AI PR 审查脚本（DeepSeek / Gemini）
+
+.github/
+├── PULL_REQUEST_TEMPLATE.md     # GitHub PR 描述规范模板
+└── workflows/
+    ├── ci.yml                   # 合并门禁（verify）
+    └── ai-review.yml            # 自动 AI PR 审查评论工作流
 ```
 
-## 常用维护命令（PowerShell 7）
+## 防呆开发与 PR 协作流程
+
+`main` 分支受保护，所有改动必须通过 Pull Request 并通过 CI `verify` 门禁合入。为避免**未同步远端代码就基于旧 `main` 修改**以及**PR 描述缺失导致 Review 低效**，日常开发统一使用内置自动链路（需提前安装并登录 [GitHub CLI `gh`](https://cli.github.com/)）：
+
+```powershell
+# 1. 开工：自动检查工作区干净 -> 拉取最新 origin/main -> 安全对齐本地 main -> 创建干净新分支
+npm run flow:start -- feat/your-task
+
+# 2. 开发中途如 main 有更新：一键合并最新 origin/main（可选 -- --rebase）
+npm run flow:sync
+
+# 3. 提 PR：自动拦截落后旧分支 -> 运行本地 verify -> 校验 PR 描述模板 -> 推送并创建/更新 PR
+npm run flow:pr -- --title "feat(scope): 简明说明"
+# 若未传 --body-file，脚本会在 .git/ 下自动预勾选「影响范围」生成草稿，填完保存后重跑即可
+```
+
+### PR 描述规范（CI 硬门禁）
+
+提 PR 时必须按 [.github/PULL_REQUEST_TEMPLATE.md](.github/PULL_REQUEST_TEMPLATE.md) 如实填写以下 5 个二级章节，方便 Reviewer 快速掌握上下文与检查重点：
+
+| 章节 | 要求 |
+| --- | --- |
+| `## 变更目的` | 1~3 句话说明为什么要改（解决什么问题 / 实现什么需求），禁止留空或写「无 / TODO」 |
+| `## 改动摘要` | 按模块或文件列出主要改动，并标出 Reviewer 应重点关注的逻辑 |
+| `## 影响范围` | 至少勾选一项涉及的区域（`- [x]`） |
+| `## 验证方式` | 写明本地或真机已执行的验证命令与结果 |
+| `## 风险与注意事项` | 无特殊风险请明确写「无」；若涉及云函数部署、索引、权限或旧数据兼容请说明 |
+
+> 如果 PR 因描述不规范被 CI 拦截，直接在 GitHub PR 页面右上角点击 **Edit** 补全描述即可，`verify` 会自动重新运行，无需提交空 commit。
+
+> 如分支落后 `main` 被 `PR 基线同步检查` 拦截，运行 `npm run flow:sync` 同步并重跑 `npm run verify` 后再推送。建议在仓库 `Settings → Rules → Rulesets` 的主分支保护规则中同时勾选 **Require branches to be up to date before merging**，与 CI 检查形成双重保障。
+
+## 常用维护与测试命令（PowerShell 7）
+
+仓库本地校验与测试**零第三方依赖**，无需执行 `npm install`（要求 Node.js 20）：
 
 ```powershell
 # 修改根目录 shared/*.js 后，一键同步至小程序端与云函数端
 pwsh -NoProfile -File ./scripts/sync-shared.ps1
 
-# 校验共享模块、依赖边界、组件绑定、云函数事务与页面回归
+# 运行 CI 同款门禁（shared 三端副本一致性 + tests/ 全量测试）
+npm run verify
+
+# 单独运行全部或分类测试（更多约定见 tests/README.md）
+npm test
+npm run test:smoke
+npm run test:regression
+npm run test:acceptance
+npm run test:performance
+npm run test:security
+
+# 单独执行单项检查
+npm run check:shared
+npm run check:base-sync
+npm run check:pr-body -- --file ./pr.md
+
+# 运行完整架构边界、WXML 组件双向绑定、云函数并发与页面运行时回归
 node ./scripts/verify.js
 ```
+
+## CI 门禁与自动 AI PR 审查
+
+### 1. CI 合并门禁（`.github/workflows/ci.yml`）
+
+- 作业名固定为 `verify`（与主分支保护规则的 required status check 名称一致，请勿随意改名）。
+- **只做合并门禁，不自动上传体验版或部署云函数**；小程序提审与云函数部署保持人工确认。
+- 触发条件：`push` 到 `main`，以及 `pull_request`（`opened / synchronize / reopened / edited / ready_for_review`）。
+- 检查项：
+  1. `shared/` 三份副本字节级一致性（`scripts/check-shared.mjs`）
+  2. 全量单元测试与集成测试（`scripts/run-tests.js`）
+  3. 仅 PR：基线新鲜度检查，防止基于旧 `main` 提 PR（`scripts/check-base-sync.js`）
+  4. 仅 PR：PR 描述正文规范校验（`scripts/check-pr-body.js`）
+
+### 2. 自动 AI PR 审查（`.github/workflows/ai-review.yml`）
+
+- 独立于 `verify` 门禁，仅对非 Draft PR 自动发表并原地更新 `github-actions[bot]` 审查评论，**不阻塞合并**。
+- **安全隔离**：只检出受信任基线分支（`base.sha`）的 `scripts/ai-review/` 脚本，PR diff 仅通过 GitHub API 作为纯数据拉取，且自动去重 `shared/` 同步副本、使用随机 nonce 标签防止 Prompt 注入。
+- 在仓库 `Settings → Secrets and variables → Actions` 配置任意一个模型密钥即可生效，未配置时自动跳过：
+
+| 类型 | 名称 | 说明 |
+| --- | --- | --- |
+| Secret | `DEEPSEEK_API_KEY` | 启用 DeepSeek 审查（默认模型 `deepseek-flash`，默认 `reasoning_effort=high`，思考耗尽输出预算时自动降级重试） |
+| Secret | `GEMINI_API_KEY` | 启用 Gemini 审查（默认模型 `gemini-3.8-flash`，默认 `thinking_level=high`） |
+| Variable | `AI_REVIEW_MODE` | 多模型模式：`parallel`（默认，双模型互审）或 `fallback`（主备降级） |
+| Variable | `AI_REVIEW_PRIMARY` | 优先模型：`deepseek`（默认）或 `gemini` |
+| Variable | `DEEPSEEK_MODEL` / `GEMINI_MODEL` | 可选覆盖默认模型 ID（另支持 `*_BASE_URL`、`AI_REVIEW_MAX_*` 等微调变量） |
 
 ## 如何扩展一个新记录插件
 
@@ -49,14 +151,14 @@ node ./scripts/verify.js
 
 ## 快速运行
 
-- **本地演示**用微信开发者工具运行开发版，保留 `miniprogram/app.js` 中的空 `env`。示例数据保存在各设备。体验版和正式版需要有效的云环境。
-- **云端运行**在 `miniprogram/app.js` 中填入云环境 ID，再上传并部署 `cloudfunctions/productionService`，选择云端安装依赖。
+- **本地演示**：用微信开发者工具运行开发版，保留 `miniprogram/app.js` 中的空 `env`。示例数据保存在本机存储；体验版和正式版禁止本地回退，必须配置有效云环境。
+- **云端运行**：在 `miniprogram/app.js` 中填入云环境 ID，再上传并部署 `cloudfunctions/productionService`，选择云端安装依赖。
 
 ## 云端权限与首次初始化
 
 1. 在数据库中为应用集合设置「仅管理端可读写」。新增集合为 `users`、`service_settings` 和 `mutation_requests`。可先在控制台创建并锁定集合，再进行首次初始化。检查旧版 `exports/` 云存储对象的访问规则。新版 CSV 由报表页在本机生成。
 2. 员工从「配置」页取得自己的 OpenID，由管理员在 `users` 写入授权。示例为 `{ "_id": "员工的 OpenID", "role": "operator", "active": true }`。首位管理员可直接写入 `role: "admin"`，也可把已知 OpenID 写入云函数环境变量 `KILN_ADMIN_OPENIDS`，多个值用逗号分隔。
-3. 用管理员账号进入「配置」，点击「初始化云端集合」。空字典会写入默认配置，已有字典保留。随后在函数控制台将 `productionService` 的超时设为 20 秒，并在微信公众平台核对剪贴板相关隐私声明。云函数依赖固定为包含 `throwOnNotFound` 修复的 `wx-server-sdk 3.0.4`。 [函数超时配置](https://docs.cloudbase.net/en/cloud-function/function-configuration/config) · [SDK 更新日志](https://github.com/wechat-miniprogram/wx-server-sdk/blob/master/CHANGELOG.md)
+3. 用管理员账号进入「配置」，点击「初始化云端集合」。空字典会写入默认配置，已有字典保留。随后在函数控制台将 `productionService` 的超时设为 20 秒，并在微信公众平台核对剪贴板相关隐私声明。云函数依赖固定为包含 `throwOnNotFound` 修复的 `wx-server-sdk 3.0.4`。[函数超时配置](https://docs.cloudbase.net/en/cloud-function/function-configuration/config) · [SDK 更新日志](https://github.com/wechat-miniprogram/wx-server-sdk/blob/master/CHANGELOG.md)
 
 | 角色 | 权限 |
 | --- | --- |
