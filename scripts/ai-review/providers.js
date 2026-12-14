@@ -10,8 +10,9 @@
  * - 严格避免在异常信息中回显任何密钥。
  */
 
-const DEFAULT_TIMEOUT_MS = 90_000;
-const DEFAULT_MAX_OUTPUT_TOKENS = 2048;
+const DEFAULT_TIMEOUT_MS = 120_000;
+const DEFAULT_MAX_OUTPUT_TOKENS = 16_384;
+const DEFAULT_DEEPSEEK_REASONING_EFFORT = "low";
 
 function resolveOpenAiChatUrl(baseUrl, fallbackUrl) {
   const raw = (baseUrl || fallbackUrl).trim().replace(/\/+$/, "");
@@ -49,23 +50,29 @@ const PROVIDERS = {
     envKey: "DEEPSEEK_API_KEY",
     envModel: "DEEPSEEK_MODEL",
     envBaseUrl: "DEEPSEEK_BASE_URL",
-    async review({ apiKey, model, baseUrl, systemPrompt, userPrompt, timeoutMs, maxTokens, fetchImpl }) {
+    async review({ apiKey, model, baseUrl, reasoningEffort, systemPrompt, userPrompt, timeoutMs, maxTokens, fetchImpl }) {
       const endpoint = resolveOpenAiChatUrl(baseUrl, "https://api.deepseek.com");
+      const effort = (reasoningEffort || DEFAULT_DEEPSEEK_REASONING_EFFORT).trim().toLowerCase();
+      const requestBody = {
+        model,
+        max_tokens: maxTokens,
+        reasoning_effort: effort,
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+      };
+      if (effort === "none") {
+        requestBody.temperature = 0.2;
+      }
+
       const response = await fetchImpl(endpoint, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${apiKey}`,
         },
-        body: JSON.stringify({
-          model,
-          temperature: 0.2,
-          max_tokens: maxTokens,
-          messages: [
-            { role: "system", content: systemPrompt },
-            { role: "user", content: userPrompt },
-          ],
-        }),
+        body: JSON.stringify(requestBody),
         signal: AbortSignal.timeout(timeoutMs),
       });
 
@@ -75,9 +82,14 @@ const PROVIDERS = {
       }
 
       const data = await response.json();
-      const text = data?.choices?.[0]?.message?.content;
+      const choice = data?.choices?.[0];
+      const text = choice?.message?.content;
       if (typeof text !== "string" || !text.trim()) {
-        throw new Error("模型返回空内容");
+        const finishReason = choice?.finish_reason || "unknown";
+        const reasoningLen = typeof choice?.message?.reasoning_content === "string"
+          ? choice.message.reasoning_content.length
+          : 0;
+        throw new Error(`模型返回空内容 (finish_reason=${finishReason}, reasoning_chars=${reasoningLen})`);
       }
       return {
         text: text.trim(),
@@ -148,6 +160,7 @@ function resolveConfiguredProviders(env = process.env) {
         apiKey,
         model: (env[def.envModel] || def.defaultModel).trim(),
         baseUrl: (env[def.envBaseUrl] || "").trim(),
+        reasoningEffort: id === "deepseek" ? (env.DEEPSEEK_REASONING_EFFORT || DEFAULT_DEEPSEEK_REASONING_EFFORT).trim() : "",
       };
     })
     .filter(Boolean);
@@ -160,6 +173,7 @@ async function executeProvider(provider, options) {
       apiKey: provider.apiKey,
       model: provider.model,
       baseUrl: provider.baseUrl,
+      reasoningEffort: provider.reasoningEffort,
       systemPrompt: options.systemPrompt,
       userPrompt: options.userPrompt,
       timeoutMs: options.timeoutMs || DEFAULT_TIMEOUT_MS,
@@ -206,6 +220,7 @@ async function runProviders(providers, options) {
 module.exports = {
   DEFAULT_TIMEOUT_MS,
   DEFAULT_MAX_OUTPUT_TOKENS,
+  DEFAULT_DEEPSEEK_REASONING_EFFORT,
   PROVIDERS,
   resolveOpenAiChatUrl,
   extractGeminiInteractionText,

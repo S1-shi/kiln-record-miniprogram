@@ -190,11 +190,37 @@ describe("执行编排与 PR 评论原地更新", () => {
     assert.equal(res.skipped, false);
     const dsCall = requests.find((r) => r.url === "https://api.deepseek.com/chat/completions");
     assert.equal(dsCall.body.model, "deepseek-flash");
+    assert.equal(dsCall.body.max_tokens, 16384);
+    assert.equal(dsCall.body.reasoning_effort, "low");
 
     const patchCall = requests.find((r) => r.method === "PATCH");
     assert.ok(patchCall, "已存在带标记的评论时应使用 PATCH 原地更新");
     assert.ok(patchCall.body.body.includes(COMMENT_MARKER));
     assert.ok(patchCall.body.body.includes("deepseek-flash"));
+  });
+
+  test("思考模式耗尽 max_tokens 返回空 content 时给出明确诊断", async () => {
+    const providers = resolveConfiguredProviders({
+      DEEPSEEK_API_KEY: "sk-ds",
+      DEEPSEEK_REASONING_EFFORT: "high",
+    });
+    const out = await runProviders(providers, {
+      mode: "parallel",
+      systemPrompt: "sys",
+      userPrompt: "diff",
+      fetchImpl: async () =>
+        jsonResponse({
+          choices: [
+            {
+              finish_reason: "length",
+              message: { content: "", reasoning_content: "思考了很久..." },
+            },
+          ],
+        }),
+    });
+    assert.equal(out.results[0].ok, false);
+    assert.match(out.results[0].error, /finish_reason=length/);
+    assert.match(out.results[0].error, /reasoning_chars=7/);
   });
 
   test("未配置任何密钥时优雅跳过而不报错", async () => {
