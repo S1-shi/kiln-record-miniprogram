@@ -12,16 +12,17 @@ function permitted(access, spec) {
 Page({
   data: { rows: [], fields: [], actions: [], search: "", submitting: false, loading: true },
   onLoad({ kind, date }) {
+    if (!Object.prototype.hasOwnProperty.call(books,kind)) kind="tasks";
     this.spec = books[kind];
     this.setData({ kind, date: date || todayEast8BizDate(), dated: !!this.spec.dated });
     wx.setNavigationBarTitle({ title: this.spec.name });
   },
-  onShow() { return this.load(); },
+  onShow() { if (!this.data.editing) return this.load(); },
   async load() {
     const seq = this.seq = (this.seq || 0) + 1;
     const { kind, date } = this.data;
     this.items = [];
-    this.setData({ loading: true, error: "", rows: [], actions: [], fields: [], editing: false });
+    this.setData({ loading: true, error: "",more:false, rows: [], actions: [], fields: [], editing: false });
     try {
       const access = await service.getAccess();
       if (!permitted(access, this.spec)) throw new Error("账号权限不足");
@@ -49,13 +50,19 @@ Page({
     const rows = this.items.map((row, index) => ({
       ...this.spec.view(row, this.access), index, actions: this.actions(row),
     })).filter((item) => (item.title + " " + item.detail).toLowerCase().includes(word));
-    this.setData({ rows });
+    this.matches=rows;
+    this.setData({rows:rows.slice(0,30),more:rows.length>30});
+  },
+  more() {
+    const rows=this.matches.slice(0,this.data.rows.length+30);
+    this.setData({rows,more:rows.length<this.matches.length});
   },
   search(e) { this.setData({ search: e.detail.value }); this.filter(); },
   date(e) { this.setData({ date: e.detail.value }); return this.load(); },
   cancel() { this.setData({ editing: false }); },
   edit(e) {
     const { row, action } = e.currentTarget.dataset;
+    this.savedPhoto=null;
     this.selected = this.items[row] || null;
     this.action = this.spec.actions(this.selected, this.access)[action];
     const fields = this.action.fields.map((field) => {
@@ -83,7 +90,7 @@ Page({
     wx.chooseMedia({count:1,mediaType:["image"],sizeType:["compressed"],success:res=>{
       if (res.tempFiles[0].size>5*1024*1024) return ui.toast("请选择 5 MB 以内的照片");
       this.setData({["fields["+i+"].value"]:res.tempFiles[0].tempFilePath});
-    }});
+    },fail:e=>{if (!/cancel/i.test(e.errMsg || "")) ui.toast("选择照片失败，请检查授权");}});
   },
   save() {
     return ui.withSubmission(this, async () => {
@@ -95,13 +102,16 @@ Page({
       if (!await ui.confirm(this.action.label, this.data.target || "确认保存本次填写的内容？")) return;
       try {
         if (payload.photo) {
-          if (this.access.demo) {
+          const source=payload.photo;
+          if (source===this.savedPhoto?.source) payload.photo=this.savedPhoto.id;
+          else if (this.access.demo) {
             const fs=wx.getFileSystemManager();
             payload.photo=fs.saveFileSync(payload.photo);
           } else {
             const cloudPath="incidents/"+Date.now()+"-"+Math.random().toString(36).slice(2)+".jpg";
             payload.photo=(await wx.cloud.uploadFile({filePath:payload.photo,cloudPath})).fileID;
           }
+          this.savedPhoto={source,id:payload.photo};
         }
         await service.operate(payload);
         ui.success("已保存");

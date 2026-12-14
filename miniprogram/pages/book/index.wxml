@@ -31,5 +31,6 @@
       <button wx:for="{{item.actions}}" wx:for-item="label" wx:for-index="a" wx:key="*this"
         class="btn btn-secondary" bindtap="edit" data-row="{{item.index}}" data-action="{{a}}">{{label}}</button>
     </view>
+    <button class="btn btn-secondary" wx:if="{{more}}" bindtap="more">加载更多</button>
   </block>
 </view>

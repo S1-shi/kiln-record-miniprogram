@@ -218,5 +218,20 @@ module.exports = async function verifyFeatures() {
     assert(!json.includes("private") && !json.includes("leaderName"));
     assert.equal(calc.roundNumber(JSON.parse(json).rows.reduce((s,row)=>s+row.kg,0)),r.total);
   }
+  {
+    let page;
+    const oldPage=global.Page;
+    try {
+      global.Page=definition=>{page=definition;};
+      require("../miniprogram/pages/book/index");
+      page.data.editing=true;
+      let reloads=0;
+      await page.onShow.call({data:page.data,load(){reloads++;}});
+      assert.equal(reloads,0);
+      page.data.editing=false;
+      await page.onShow.call({data:page.data,load(){reloads++;}});
+      assert.equal(reloads,1);
+    } finally { global.Page=oldPage; }
+  }
   console.log("[PASS] 扩展业务规则及操作回归");
 };

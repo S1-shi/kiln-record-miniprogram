@@ -1,3 +1,5 @@
+.book-links {display:flex;flex-wrap:wrap;gap:14rpx;margin:18rpx 0}
+.book-links .btn {width:calc(50% - 7rpx);margin:0;padding:16rpx 4rpx;font-size:26rpx;line-height:1.5;min-height:84rpx;display:flex;align-items:center;justify-content:center}
 .plugin-row {
   display: flex;
   align-items: center;
