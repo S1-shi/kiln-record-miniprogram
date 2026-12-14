@@ -27,7 +27,9 @@ Page({
     this.setData({filters:{...this.data.filters,period:this.data.periods[e.detail.value]}});
     return this.refresh();
   },
-  clear() { this.setData({filters:{}}); return this.refresh(); },
+  price(e) { this.setData({price:e.detail.value}); },
+  calculate() { this.setData({filters:{...this.data.filters,price:this.data.price || ""}}); return this.refresh(); },
+  clear() { this.setData({filters:{},price:""}); return this.refresh(); },
   async refresh() {
     const seq=this.seq=(this.seq||0)+1;
     const {start,end,filters}=this.data;

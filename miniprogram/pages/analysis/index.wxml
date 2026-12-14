@@ -13,6 +13,8 @@
         <view class="picker-box">{{item.label}} ▾</view>
       </picker>
     </view>
+    <input type="digit" class="form-input" value="{{price}}" placeholder="燃气单价（元/m³，选填）" bindinput="price"/>
+    <button class="btn btn-primary" bindtap="calculate">按单价计算</button>
     <button class="btn btn-secondary" bindtap="clear" disabled="{{loading}}">清除筛选并刷新</button>
   </view>
   <view wx:if="{{error || loading}}" class="card">{{error || '正在计算…'}}</view>
@@ -22,6 +24,12 @@
       <view class="total num">{{result.total}}</view>
       <view class="muted">{{result.count}} 笔记录 · 含 {{result.days.length}} 个生产日</view>
     </view>
+    <view class="card" wx:if="{{result.energy}}">
+      <view class="section-title">已录气耗 · {{result.energy.gas}} m³</view>
+      <view>缺 {{result.energy.missing}} 个班次 · {{result.energy.intensity === null ? '单耗待齐' : result.energy.intensity + ' m³/吨'}}</view>
+      <view wx:if="{{result.energy.cost !== null}}">已录气费 {{result.energy.cost}} 元</view>
+    </view>
+    <view class="card muted" wx:else>燃气仅提供全厂或班次口径。</view>
     <view class="card">
       <picker range="{{periods}}" bindchange="period"><view class="picker-box">产量趋势 · 按{{filters.period || '日'}} ▾</view></picker>
       <view class="muted">仅统计所选范围，周一为周首。差值与上一段比较，首尾可能不足整周或整月。</view>

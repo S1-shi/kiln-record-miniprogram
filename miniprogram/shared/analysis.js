@@ -20,6 +20,30 @@ async function analyze(store,p,actor,ctx) {
     const rows=outputs.filter(r=>r.bizDate===date);
     days.push({date,kg:round(rows.reduce((sum,r)=>sum+Number(r.weightKg),0)),count:rows.length});
   }
+  let energy=null;
+  if (!p.furnaceCode && !p.productCode && !p.leaderName) {
+    const {selectEnergyRecord}=require("./recordData");
+    const prices=String(p.price || "0");
+    if (!/^\d{1,5}(\.\d{1,4})?$/.test(prices)) throw new BusinessError("请核对燃气单价");
+    const energies=await store.range(C.ENERGIES,start,end);
+    const shifts=SHIFTS.filter(s=>!p.shift || p.shift===s.code);
+    let gas=0,missing=0;
+    for (const day of days) {
+      let amount=0;
+      day.missing=0;
+      for (const s of shifts) {
+        const row=selectEnergyRecord(energies.filter(r=>r.bizDate===day.date && r.shift===s.code));
+        if (!row || row.deleted) day.missing++;
+        else amount+=Number(row.gasM3);
+      }
+      day.gas=round(amount);
+      gas+=amount;
+      missing+=day.missing;
+    }
+    const kg=days.reduce((sum,d)=>sum+d.kg,0);
+    energy={gas:round(gas),missing,intensity:!missing && kg ? round(gas*1000/kg) : null,
+      cost:p.price!==undefined && p.price!=="" ? round(gas*Number(prices)) : null};
+  }
   const groups=new Map();
   for (const day of days) {
     const monday=shiftDate(day.date,-((new Date(day.date+"T00:00:00Z").getUTCDay()+6)%7));
@@ -30,7 +54,7 @@ async function analyze(store,p,actor,ctx) {
   const trend=[...groups].map(([date,kg],i,items)=>({date,kg,width:round(100*kg/max),
     delta:i ? round(kg-items[i-1][1]) : null}));
   const total=round(days.reduce((sum,r)=>sum+r.kg,0));
-  return [{start,end,total,count:outputs.length,options,days,trend}];
+  return [{start,end,total,count:outputs.length,options,days,trend,energy}];
 }
 
 module.exports={analyze};
