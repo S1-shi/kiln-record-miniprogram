@@ -335,7 +335,8 @@ function generateDailyCsv(report) {
   (report.shiftSummaries || []).forEach((s) => {
     pushRow(["", s.name, s.leaderName, s.totalWeightKg, s.hasEnergy ? s.gasM3 : "未录入"]);
   });
-  pushRow([report.gasCount < 3 ? "全厂总计（气耗未齐）" : "全厂总计", "", "", report.grandTotalWeightKg, report.grandTotalGasM3]);
+  if (report.gasCount < SHIFTS.length) pushRow(["气耗未齐", "合计仅含已录入班次的燃气"]);
+  pushRow(["全厂总计", "", "", report.grandTotalWeightKg, report.grandTotalGasM3]);
 
   if (report.runSummaries && report.runSummaries.length) {
     pushRow([]);
