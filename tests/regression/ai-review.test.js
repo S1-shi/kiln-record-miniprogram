@@ -61,12 +61,12 @@ describe("模型提供方与 URL 归一化", () => {
     );
   });
 
-  test("仅配置 DEEPSEEK_API_KEY 时默认选用满血 deepseek-flash", () => {
+  test("仅配置 DEEPSEEK_API_KEY 时默认选用 deepseek-flash（reasoning_effort=high）", () => {
     const list = resolveConfiguredProviders({ DEEPSEEK_API_KEY: "sk-test" });
     assert.equal(list.length, 1);
     assert.equal(list[0].id, "deepseek");
     assert.equal(list[0].model, "deepseek-flash");
-    assert.equal(list[0].reasoningEffort, "max");
+    assert.equal(list[0].reasoningEffort, "high");
   });
 
   test("同时配置两个密钥时遵循 AI_REVIEW_PRIMARY 顺序", () => {
@@ -317,7 +317,7 @@ describe("分页拉取、评论防劫持与执行编排", () => {
     const dsCall = requests.find((r) => r.url === "https://api.deepseek.com/chat/completions");
     assert.equal(dsCall.body.model, "deepseek-flash");
     assert.equal(dsCall.body.max_tokens, 65536);
-    assert.equal(dsCall.body.reasoning_effort, "max");
+    assert.equal(dsCall.body.reasoning_effort, "high");
 
     const patchCall = requests.find((r) => r.method === "PATCH");
     assert.ok(patchCall && patchCall.url.endsWith("/99"), "应跳过伪造评论并 PATCH 机器人自身评论");
@@ -325,7 +325,46 @@ describe("分页拉取、评论防劫持与执行编排", () => {
     assert.ok(patchCall.body.body.includes("deepseek-flash"));
   });
 
-  test("思考模式耗尽 max_tokens 返回空 content 时给出明确诊断", async () => {
+  test("思考模式耗尽 max_tokens 时自动降级 reasoning_effort 重试一次并成功返回", async () => {
+    const efforts = [];
+    const providers = resolveConfiguredProviders({
+      DEEPSEEK_API_KEY: "sk-ds",
+      DEEPSEEK_REASONING_EFFORT: "max",
+    });
+    const out = await runProviders(providers, {
+      mode: "parallel",
+      systemPrompt: "sys",
+      userPrompt: "diff",
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body);
+        efforts.push(body.reasoning_effort);
+        if (efforts.length === 1) {
+          return jsonResponse({
+            choices: [
+              {
+                finish_reason: "length",
+                message: { content: "", reasoning_content: "很长的思考链..." },
+              },
+            ],
+          });
+        }
+        return jsonResponse({
+          choices: [
+            {
+              finish_reason: "stop",
+              message: { content: "### 结论\n- 可合并" },
+            },
+          ],
+        });
+      },
+    });
+    assert.deepEqual(efforts, ["max", "high"]);
+    assert.equal(out.results[0].ok, true);
+    assert.equal(out.results[0].text, "### 结论\n- 可合并");
+  });
+
+  test("思考模式降级重试后仍耗尽 max_tokens 返回空 content 时给出明确诊断", async () => {
+    const efforts = [];
     const providers = resolveConfiguredProviders({
       DEEPSEEK_API_KEY: "sk-ds",
       DEEPSEEK_REASONING_EFFORT: "high",
@@ -334,17 +373,21 @@ describe("分页拉取、评论防劫持与执行编排", () => {
       mode: "parallel",
       systemPrompt: "sys",
       userPrompt: "diff",
-      fetchImpl: async () =>
-        jsonResponse({
+      fetchImpl: async (_url, init) => {
+        efforts.push(JSON.parse(init.body).reasoning_effort);
+        return jsonResponse({
           choices: [
             {
               finish_reason: "length",
               message: { content: "", reasoning_content: "思考了很久..." },
             },
           ],
-        }),
+        });
+      },
     });
+    assert.deepEqual(efforts, ["high", "low"]);
     assert.equal(out.results[0].ok, false);
+    assert.match(out.results[0].error, /effort=low/);
     assert.match(out.results[0].error, /finish_reason=length/);
     assert.match(out.results[0].error, /reasoning_chars=8/);
   });

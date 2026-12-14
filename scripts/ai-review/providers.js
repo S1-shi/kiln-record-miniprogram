@@ -12,8 +12,17 @@
 
 const DEFAULT_TIMEOUT_MS = 300_000;
 const DEFAULT_MAX_OUTPUT_TOKENS = 65_536;
-const DEFAULT_DEEPSEEK_REASONING_EFFORT = "max";
+const DEFAULT_DEEPSEEK_REASONING_EFFORT = "high";
 const DEFAULT_GEMINI_THINKING_LEVEL = "high";
+
+const DEEPSEEK_EFFORT_FALLBACK = {
+  max: "high",
+  xhigh: "high",
+  high: "low",
+  medium: "low",
+  low: "none",
+  minimal: "none",
+};
 
 function resolveOpenAiChatUrl(baseUrl, fallbackUrl) {
   const raw = (baseUrl || fallbackUrl).trim().replace(/\/+$/, "");
@@ -53,49 +62,71 @@ const PROVIDERS = {
     envBaseUrl: "DEEPSEEK_BASE_URL",
     async review({ apiKey, model, baseUrl, reasoningEffort, systemPrompt, userPrompt, timeoutMs, maxTokens, fetchImpl }) {
       const endpoint = resolveOpenAiChatUrl(baseUrl, "https://api.deepseek.com");
-      const effort = (reasoningEffort || DEFAULT_DEEPSEEK_REASONING_EFFORT).trim().toLowerCase();
-      const requestBody = {
-        model,
-        max_tokens: maxTokens,
-        reasoning_effort: effort,
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
-        ],
-      };
-      if (effort === "none") {
-        requestBody.temperature = 0.2;
-      }
+      const initialEffort = (reasoningEffort || DEFAULT_DEEPSEEK_REASONING_EFFORT).trim().toLowerCase();
+      const deadline = Date.now() + timeoutMs;
+      const minRetryBudgetMs = Math.min(15_000, Math.max(100, Math.floor(timeoutMs / 4)));
 
-      const response = await fetchImpl(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify(requestBody),
-        signal: AbortSignal.timeout(timeoutMs),
-      });
+      let effort = initialEffort;
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        const remainingMs = Math.max(1, deadline - Date.now());
+        const requestBody = {
+          model,
+          max_tokens: maxTokens,
+          reasoning_effort: effort,
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: userPrompt },
+          ],
+        };
+        if (effort === "none") {
+          requestBody.temperature = 0.2;
+        }
 
-      if (!response.ok) {
-        const detail = await readSafeError(response);
-        throw new Error(`HTTP ${response.status}${detail ? `: ${detail}` : ""}`);
-      }
+        const response = await fetchImpl(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${apiKey}`,
+          },
+          body: JSON.stringify(requestBody),
+          signal: AbortSignal.timeout(remainingMs),
+        });
 
-      const data = await response.json();
-      const choice = data?.choices?.[0];
-      const text = choice?.message?.content;
-      if (typeof text !== "string" || !text.trim()) {
+        if (!response.ok) {
+          const detail = await readSafeError(response);
+          throw new Error(`HTTP ${response.status}${detail ? `: ${detail}` : ""}`);
+        }
+
+        const data = await response.json();
+        const choice = data?.choices?.[0];
+        const text = choice?.message?.content;
+        if (typeof text === "string" && text.trim()) {
+          return {
+            text: text.trim(),
+            usage: data?.usage || null,
+          };
+        }
+
         const finishReason = choice?.finish_reason || "unknown";
         const reasoningLen = typeof choice?.message?.reasoning_content === "string"
           ? choice.message.reasoning_content.length
           : 0;
-        throw new Error(`模型返回空内容 (finish_reason=${finishReason}, reasoning_chars=${reasoningLen})`);
+        const downgradedEffort = DEEPSEEK_EFFORT_FALLBACK[effort];
+
+        if (
+          attempt === 1 &&
+          finishReason === "length" &&
+          downgradedEffort &&
+          deadline - Date.now() >= minRetryBudgetMs
+        ) {
+          effort = downgradedEffort;
+          continue;
+        }
+
+        throw new Error(
+          `模型返回空内容 (effort=${effort}, finish_reason=${finishReason}, reasoning_chars=${reasoningLen})`
+        );
       }
-      return {
-        text: text.trim(),
-        usage: data?.usage || null,
-      };
     },
   },
 

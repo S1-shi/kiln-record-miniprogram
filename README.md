@@ -137,7 +137,7 @@ node ./scripts/verify.js
 
 | 类型 | 名称 | 说明 |
 | --- | --- | --- |
-| Secret | `DEEPSEEK_API_KEY` | 启用 DeepSeek 审查（默认模型 `deepseek-flash`，默认 `reasoning_effort=max`） |
+| Secret | `DEEPSEEK_API_KEY` | 启用 DeepSeek 审查（默认模型 `deepseek-flash`，默认 `reasoning_effort=high`，思考耗尽输出预算时自动降级重试） |
 | Secret | `GEMINI_API_KEY` | 启用 Gemini 审查（默认模型 `gemini-3.8-flash`，默认 `thinking_level=high`） |
 | Variable | `AI_REVIEW_MODE` | 多模型模式：`parallel`（默认，双模型互审）或 `fallback`（主备降级） |
 | Variable | `AI_REVIEW_PRIMARY` | 优先模型：`deepseek`（默认）或 `gemini` |
