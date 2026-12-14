@@ -2,6 +2,13 @@
 
 面向窑炉产线场景的极简生产记录小程序（天青明水明亮设计系统），覆盖**产量称重（支持班中转料、历史补录与跨天批次自动汇总）**、**炉温巡检（含异常温度防呆）**、**工艺事件流**、**班次天然气消耗**、**多角色权限与幂等审计**以及 **本机 CSV 报表导出（含公式注入防护）**。
 
+## 新功能入口
+
+- 看板提供今日待办，可从窑炉卡片快捷录入称重和测温。
+- 配置页分为「生产管理」「基础资料」「系统设置」。日常台账在生产管理，炉号、产品和班组长在基础资料，员工权限、日志、提醒、模块和数据环境在系统设置。
+- 报表页提供温度与工艺时间线、Excel、月报与区间分析。导出电脑看板数据后，在浏览器打开 [只读看板](desktop/index.html) 并选择 JSON 文件。
+- 使用范围、计算方法和测试环境配置见 [生产管理使用与验收说明](docs/production-guide.md)。
+
 ## 架构设计
 
 ```text
@@ -9,6 +16,8 @@ shared/                          # 单一真相源（前后端共享纯函数与
 ├── constants.js                 # 集合名、班次、默认字典、防呆阈值
 ├── date.js                      # 生产日推算（含东八区无状态推算）与时间组装
 ├── domainRules.js               # 统一校验、自动开炉/转料状态机、软删除与文档构建
+├── operations.js                # 生产台账读写规则与审核权限
+├── analysis.js                  # 跨生产日统计
 ├── recordData.js                # 历史批次匹配、燃气版本与旧数据去重
 └── reportCalc.js                # 班次时间轴、跨天批次聚合与 CSV 生成（含公式注入中和）
 
@@ -16,7 +25,7 @@ cloudfunctions/productionService/
 ├── index.js                     # Action 路由注册与统一鉴权入口
 ├── shared/                      # 由 scripts/sync-shared.ps1 自动同步的共享副本
 ├── lib/                         # 基础能力层（access 权限 / db 分页 / mutation 幂等事务 / productionRuns 批次聚合）
-└── handlers/                    # 按业务域拆分的薄处理器（master / furnace / records / report）
+└── handlers/                    # 按业务域拆分的薄处理器（master / furnace / records / report / operations）
 
 miniprogram/
 ├── app.wxss                     # 天青明水（Sky Cyan）CSS Design Tokens 与全局简约样式
@@ -29,7 +38,7 @@ miniprogram/
 ├── plugins/                     # 4 个高内聚业务插件（output / temp / event / energy）与注册入口
 ├── components/                  # 16 个职责单一的基础 UI、动态抽屉、表单与报表视图组件
 ├── utils/                       # 动态流聚合、状态色板、CSV 导出与统一 UI 反馈
-└── pages/                       # 4 个极薄页面编排层（dashboard / record / report / settings）
+└── pages/                       # 页面编排层（dashboard / record / report / settings / book / analysis）
 
 tests/                           # 零依赖自动化测试套件（node:test，详见 tests/README.md）
 ├── smoke/                       # 核心主流程冒烟测试
@@ -158,15 +167,16 @@ node ./scripts/verify.js
 
 ## 云端权限与首次初始化
 
-1. 在数据库中为应用集合设置「仅管理端可读写」。新增集合为 `users`、`service_settings` 和 `mutation_requests`。可先在控制台创建并锁定集合，再进行首次初始化。检查旧版 `exports/` 云存储对象的访问规则。新版 CSV 由报表页在本机生成。
+1. 在数据库中为应用集合设置「仅管理端可读写」。新增集合为 `users`、`service_settings`、`mutation_requests`、`work_orders` 和 `audit_logs`。可先在控制台创建并锁定集合，再进行首次初始化。检查旧版 `exports/` 云存储对象的访问规则。新版 CSV 由报表页在本机生成。
 2. 员工从「配置」页取得自己的 OpenID，由管理员在 `users` 写入授权。示例为 `{ "_id": "员工的 OpenID", "role": "operator", "active": true }`。首位管理员可直接写入 `role: "admin"`，也可把已知 OpenID 写入云函数环境变量 `KILN_ADMIN_OPENIDS`，多个值用逗号分隔。
-3. 用管理员账号进入「配置」，点击「初始化云端集合」。空字典会写入默认配置，已有字典保留。随后在函数控制台将 `productionService` 的超时设为 20 秒，并在微信公众平台核对剪贴板相关隐私声明。云函数依赖固定为包含 `throwOnNotFound` 修复的 `wx-server-sdk 3.0.4`。[函数超时配置](https://docs.cloudbase.net/en/cloud-function/function-configuration/config) · [SDK 更新日志](https://github.com/wechat-miniprogram/wx-server-sdk/blob/master/CHANGELOG.md)
+3. 用管理员账号进入「配置 → 系统设置」，点击「初始化云端集合」。空字典会写入默认配置，已有字典保留。随后在函数控制台将 `productionService` 的超时设为 20 秒，并在微信公众平台核对剪贴板相关隐私声明。云函数依赖固定为包含 `throwOnNotFound` 修复的 `wx-server-sdk 3.0.4`。[函数超时配置](https://docs.cloudbase.net/en/cloud-function/function-configuration/config) · [SDK 更新日志](https://github.com/wechat-miniprogram/wx-server-sdk/blob/master/CHANGELOG.md)
 
 | 角色 | 权限 |
 | --- | --- |
 | `viewer` | 查看和导出 |
-| `operator`、`leader` | 查看、导出、录入、调整炉况、撤销本人记录 |
-| `admin` | 初始化和管理配置、维护全厂模块开关、撤销任意业务记录 |
+| `operator` | 查看、导出、生产录入、调整炉况、纠错和撤销本人普通记录、日常台账 |
+| `leader` | 操作员权限，另可管理计划、费用和查看业务日志 |
+| `admin` | 初始化和管理配置、维护全厂模块开关、维护员工和纠错普通记录，炉况变更不可单独撤销 |
 
 ## 索引和旧数据
 
