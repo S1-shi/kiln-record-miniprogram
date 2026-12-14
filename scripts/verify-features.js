@@ -30,5 +30,11 @@ module.exports = async function verifyFeatures() {
     assert.deepEqual(report.shiftSummaries.map(s=>s.hasEnergy),[true,false,false]);
     assert.ok(calc.generateDailyCsv(report).includes("未录入"));
   }
+  {
+    await local.addOutputRecord({...sample,productCode:"奶黄"});
+    const rows = await local.queryBook({kind:"audit",bizDate});
+    assert(rows.some(row => row.after.weightKg === 20));
+    await assert.rejects(() => require("../shared/operations").query({}, {kind:"audit"}, {role:"operator"},ctx), /班组长/);
+  }
   console.log("[PASS] 扩展业务规则及操作回归");
 };

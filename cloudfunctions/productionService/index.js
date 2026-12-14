@@ -1,6 +1,7 @@
 const { cloud } = require("./lib/db");
 const { getAccess, requireAccess } = require("./lib/access");
 const { BusinessError } = require("./shared/domainRules");
+const operations = require("./handlers/operations");
 const master = require("./handlers/master");
 const furnace = require("./handlers/furnace");
 const records = require("./handlers/records");
@@ -10,6 +11,8 @@ const report = require("./handlers/report");
  * Action 路由表（插件式扩展：新增能力只需在此注册 handler）
  */
 const ACTION_HANDLERS = new Map([
+  ["queryBook", ["read", operations.queryBook]],
+  ["operate", ["write", operations.operate]],
   ["getAccess", ["identity", (_, actor) => actor]],
   ["initCollections", ["admin", master.initCollections]],
   ["getMasterData", ["read", master.getMasterData]],

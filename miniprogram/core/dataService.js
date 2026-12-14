@@ -46,6 +46,8 @@ function writeRecord(action, payload) {
  */
 module.exports = {
   getModeInfo,
+  queryBook: (p) => getAdapter().queryBook(p),
+  operate: (p) => writeRecord("operate", p),
   resetLocalDemoData: () => getAdapter().resetDemoData(),
   initCloudCollections: () => writeRecord("initCloudCollections", {}),
   getAccess: () => getAdapter().getAccess(),

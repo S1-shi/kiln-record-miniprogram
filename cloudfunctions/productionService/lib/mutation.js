@@ -1,3 +1,4 @@
+const { auditEntry } = require("../shared/operations");
 const { createHash } = require("crypto");
 const { COLLECTIONS } = require("../shared/constants");
 const { BusinessError } = require("../shared/domainRules");
@@ -31,6 +32,11 @@ async function runMutation(action, payload, actor, apply) {
     }
     const ctx = createServerContext(actor.openId);
     const result = await apply(transaction, ctx);
+    if (action !== "initCollections") {
+      const entry = auditEntry(ctx, action === "operate" ? payload.op : action,
+        result._id || payload.id || payload.furnaceCode, ctx.before, result, payload.reason);
+      await transaction.collection(COLLECTIONS.AUDIT).add({ data: entry });
+    }
     if (id) {
       await transaction.collection(COLLECTIONS.REQUESTS).doc(id).set({
         data: { fingerprint, result, createdAt: new Date(ctx.nowMs) },

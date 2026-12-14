@@ -9,6 +9,8 @@ const COLLECTIONS = {
   TEMPERATURES: "temperature_records",
   EVENTS: "process_events",
   ENERGIES: "energy_records",
+  AUDIT: "audit_logs",
+  WORK: "work_orders",
   USERS: "users",
   SETTINGS: "service_settings",
   REQUESTS: "mutation_requests",

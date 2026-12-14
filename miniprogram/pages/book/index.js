@@ -1,0 +1,87 @@
+const service = require("../../core/dataService");
+const ui = require("../../utils/ui");
+const { todayEast8BizDate } = require("../../shared/date");
+const { books } = require("./books");
+
+function permitted(access, spec) {
+  if (spec.admin) return access.canManage;
+  if (spec.manager) return access.canManage || access.role === "leader";
+  return !!access.role;
+}
+
+Page({
+  data: { rows: [], fields: [], actions: [], search: "", submitting: false, loading: true },
+  onLoad({ kind, date }) {
+    this.spec = books[kind];
+    this.setData({ kind, date: date || todayEast8BizDate(), dated: !!this.spec.dated });
+    wx.setNavigationBarTitle({ title: this.spec.name });
+  },
+  onShow() { return this.load(); },
+  async load() {
+    const seq = this.seq = (this.seq || 0) + 1;
+    const { kind, date } = this.data;
+    this.items = [];
+    this.setData({ loading: true, error: "", rows: [], actions: [], fields: [], editing: false });
+    try {
+      const access = await service.getAccess();
+      if (!permitted(access, this.spec)) throw new Error("账号权限不足");
+      const [rows, master] = await Promise.all([
+        service.queryBook({ kind, bizDate: date }), service.getMasterData(),
+      ]);
+      if (seq !== this.seq) return;
+      this.access = access;
+      this.master = master;
+      this.items = rows;
+      this.setData({ loading: false, actions: this.actions(null), hint: this.spec.hint || "" });
+      this.filter();
+    } catch (e) {
+      if (seq === this.seq) this.setData({ loading: false, error: e.message });
+    }
+  },
+  actions(row) {
+    if (!this.access.canWrite) return [];
+    return (this.spec.actions?.(row, this.access) || []).map(({ label }) => label);
+  },
+  filter() {
+    const word = this.data.search.trim().toLowerCase();
+    const rows = this.items.map((row, index) => ({
+      ...this.spec.view(row, this.access), index, actions: this.actions(row),
+    })).filter((item) => (item.title + " " + item.detail).toLowerCase().includes(word));
+    this.setData({ rows });
+  },
+  search(e) { this.setData({ search: e.detail.value }); this.filter(); },
+  date(e) { this.setData({ date: e.detail.value }); return this.load(); },
+  cancel() { this.setData({ editing: false }); },
+  edit(e) {
+    const { row, action } = e.currentTarget.dataset;
+    this.selected = this.items[row] || null;
+    this.action = this.spec.actions(this.selected, this.access)[action];
+    const fields = this.action.fields.map((field) => {
+      const options = field.options || [];
+      return { ...field, options, value: field.value ?? this.selected?.[field.key] ?? "" };
+    });
+    this.setData({ fields, editing: true, label: this.action.label,
+      target: this.selected ? this.spec.view(this.selected, this.access).title : "" });
+    wx.pageScrollTo({ scrollTop: 0 });
+  },
+  input(e) {
+    const i = e.currentTarget.dataset.i;
+    const field = this.data.fields[i];
+    const value = field.options.length ? field.options[e.detail.value] : e.detail.value;
+    this.setData({ ["fields[" + i + "].value"]: value });
+  },
+  save() {
+    return ui.withSubmission(this, async () => {
+      const row = this.selected;
+      const body = Object.fromEntries(this.data.fields.map((f) => [f.key, f.value]));
+      const payload = { op: this.action.op, id: row?._id || "", revision: row?.revision || 0,
+        bizDate: this.data.date, ...this.action.extra, ...body };
+      if (!await ui.confirm(this.action.label, this.data.target || "确认保存本次填写的内容？")) return;
+      try {
+        await service.operate(payload);
+        ui.success("已保存");
+        await this.load();
+      } catch (e) { ui.toast(e.message); }
+    });
+  },
+});

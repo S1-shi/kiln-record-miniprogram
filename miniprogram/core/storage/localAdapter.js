@@ -54,11 +54,51 @@ function createLocalContext() {
   };
 }
 
+const ops = require("../../shared/operations");
+const C = COLLECTIONS;
+const tables = { ...COLLECTION_KEY_MAP, [C.FURNACES]: "furnaces", [C.RUNS]: "runs" };
+
+function localStore(db) {
+  const rows = (col) => db[tables[col] || col] || (db[tables[col] || col] = []);
+  return {
+    get: (col, id) => rows(col).find((r) => r._id === id),
+    list: (col, filter) => rows(col).filter((row) => Object.entries(filter).every(([k,v]) => row[k] === v)),
+    put(col, id, data) {
+      const row = this.get(col, id);
+      if (row) return Object.assign(row, data);
+      const created = { ...data, _id: id };
+      rows(col).push(created);
+      return created;
+    },
+    add(col, data) { return this.put(col, genId("entry"), data); },
+  };
+}
+
+let workQueue = Promise.resolve();
+function operate(payload) {
+  const run = workQueue.then(async () => {
+    const db = loadDb();
+    const token = payload.clientRequestId && "operate:" + payload.clientRequestId;
+    if (token && db.requestResults?.[token]) return db.requestResults[token];
+    const ctx = { ...createLocalContext(), operatorOpenId: "demo" };
+    const store = localStore(db);
+    const row = await ops.execute(store, payload, DEMO_ACTOR, ctx);
+    store.add(C.AUDIT, ops.auditEntry(ctx, payload.op, row._id, ctx.before, row, payload.reason));
+    if (token) db.requestResults = { ...db.requestResults, [token]: row };
+    saveDb(db);
+    return row;
+  });
+  workQueue = run.catch(() => {});
+  return run;
+}
+
 function mutate(action, payload, apply) {
   const db = loadDb();
   const key = payload.clientRequestId && `${action}:${payload.clientRequestId}`;
   if (key && db.requestResults?.[key]) return db.requestResults[key];
-  const result = apply(db, createLocalContext());
+  const ctx = createLocalContext();
+  const result = apply(db, ctx);
+  localStore(db).add(C.AUDIT, ops.auditEntry(ctx, action, result._id || result.id, ctx.before, result, payload.reason));
   if (key) {
     db.requestResults = db.requestResults || {};
     db.requestResults[key] = result;
@@ -107,6 +147,8 @@ function addFurnaceRecord(db, ctx, prepare, payload, list, field, idPrefix) {
  */
 module.exports = {
   name: "local",
+  operate,
+  queryBook: (payload) => ops.query(localStore(loadDb()), payload, DEMO_ACTOR, createLocalContext()),
 
   resetDemoData() {
     const db = createSeedDatabase(todayEast8BizDate());
@@ -218,6 +260,7 @@ module.exports = {
     return mutate("saveEnergyRecord", payload, (db, ctx) => {
       const { bizDate, shift, data } = prepareEnergyUpsert(payload, ctx);
       const existing = selectEnergyRecord(db.energies.filter((row) => row.bizDate === bizDate && row.shift === shift));
+      ctx.before = existing && { ...existing };
       verifyEnergyRevision(existing, payload.expectedEnergyRevision);
       const patch = { ...data, deleted: false, revision: (existing?.revision || 0) + 1 };
       if (existing) return Object.assign(existing, patch);
@@ -232,6 +275,7 @@ module.exports = {
     return mutate("deleteRecord", { clientRequestId }, (db, ctx) => {
       const row = db[COLLECTION_KEY_MAP[collection]].find((item) => item._id === id);
       if (!row) throw new BusinessError("未找到该记录");
+      ctx.before = { ...row };
       if (row.stateChange) throw new BusinessError("炉况变更不可单独撤销");
       if (!row.deleted) Object.assign(row, { deleted: true, deletedAt: ctx.nowStr, revision: (row.revision || 0) + 1 });
       return { deleted: true, id };

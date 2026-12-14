@@ -23,6 +23,8 @@ async function callCloud(action, payload = {}) {
 
 module.exports = {
   name: "cloud",
+  queryBook: (p) => callCloud("queryBook", p),
+  operate: (p) => callCloud("operate", p),
   initCloudCollections: (payload) => callCloud("initCollections", payload),
   getAccess: () => callCloud("getAccess"),
   getMasterData: () => callCloud("getMasterData"),

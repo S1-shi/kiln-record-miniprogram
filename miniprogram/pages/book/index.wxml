@@ -1,0 +1,32 @@
+<view class="page-container">
+  <view wx:if="{{editing}}" class="card">
+    <view class="section-title">{{label}} · {{target || date}}</view>
+    <view class="form-item" wx:for="{{fields}}" wx:key="key">
+      <text class="form-label">{{item.label}}</text>
+      <picker wx:if="{{item.options.length}}" range="{{item.options}}" data-i="{{index}}" bindchange="input">
+        <view class="picker-box">{{item.value || '请选择'}} ▾</view>
+      </picker>
+      <picker wx:elif="{{item.type === 'date'}}" mode="date" value="{{item.value || date}}" data-i="{{index}}" bindchange="input">
+        <view class="picker-box">{{item.value || '选择日期'}} ▾</view>
+      </picker>
+      <input wx:else class="form-input" type="{{item.type || 'text'}}" data-i="{{index}}" value="{{item.value}}" bindinput="input" maxlength="200" />
+    </view>
+    <button class="btn btn-primary" disabled="{{submitting}}" bindtap="save">确认{{label}}</button>
+    <button class="btn btn-secondary" disabled="{{submitting}}" bindtap="cancel">取消</button>
+  </view>
+  <block wx:else>
+    <picker wx:if="{{dated}}" mode="date" value="{{date}}" bindchange="date">
+      <view class="picker-box">生产日 · {{date}} ▾</view>
+    </picker>
+    <view class="muted" wx:if="{{hint}}">{{hint}}</view>
+    <button wx:for="{{actions}}" wx:key="*this" data-action="{{index}}" class="btn btn-primary" bindtap="edit">{{item}}</button>
+    <input class="form-input" placeholder="搜索名称、型号或内容" value="{{search}}" bindinput="search" />
+    <view class="empty-state" wx:if="{{loading || error || !rows.length}}">{{error || (loading ? '正在加载' : '暂无匹配记录')}}</view>
+    <view class="card" wx:for="{{rows}}" wx:key="index">
+      <view class="section-title">{{item.title}}</view>
+      <view class="detail" user-select="{{true}}">{{item.detail}}</view>
+      <button wx:for="{{item.actions}}" wx:for-item="label" wx:for-index="a" wx:key="*this"
+        class="btn btn-secondary" bindtap="edit" data-row="{{item.index}}" data-action="{{a}}">{{label}}</button>
+    </view>
+  </block>
+</view>

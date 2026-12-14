@@ -3,7 +3,8 @@
     "pages/dashboard/index",
     "pages/record/index",
     "pages/report/index",
-    "pages/settings/index"
+    "pages/settings/index",
+    "pages/book/index"
   ],
   "window": {
     "backgroundColor": "#F2F8FB",

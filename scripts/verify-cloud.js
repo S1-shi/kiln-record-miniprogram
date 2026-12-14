@@ -311,6 +311,9 @@ async function verifyProductionService() {
     assert.equal((await call("getDailyReport", { bizDate: yesterday })).data.grandTotalGasM3, 21);
     assert.equal(stub.table(C.ENERGIES).size, 3);
 
+    const audit = await call("queryBook", {kind:"audit",bizDate:today}, "admin");
+    assert(audit.data.some(r => r.action === "addOutputRecord"));
+    assert.equal((await call("queryBook", {kind:"audit"})).code,"FORBIDDEN");
     const firstId = results[0].data._id;
     assert.equal((await call("deleteRecord", { collection: C.OUTPUTS, id: firstId }, "operator-2")).code, "FORBIDDEN");
     assert((await call("deleteRecord", { collection: C.OUTPUTS, id: firstId })).success);

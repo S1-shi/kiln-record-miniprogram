@@ -78,6 +78,7 @@ async function saveEnergyRecord(payload, actor) {
     const legacy = canonical ? null : selectEnergyRecord(await fetchAll(COLLECTIONS.ENERGIES, { bizDate, shift }));
     const id = legacy ? legacy._id : key;
     const existing = legacy ? await readDoc(transaction, COLLECTIONS.ENERGIES, id) : canonical;
+    ctx.before = existing;
     verifyEnergyRevision(existing, payload.expectedEnergyRevision);
 
     const patch = { ...data, deleted: false, revision: (existing?.revision || 0) + 1 };
@@ -99,6 +100,7 @@ async function deleteRecord(payload, actor) {
     if (!record || !(actor.canManage || record.operatorOpenId === actor.openId)) {
       throw new BusinessError("仅记录录入人或管理员可撤销", "FORBIDDEN");
     }
+    ctx.before = record;
     if (record.stateChange) throw new BusinessError("炉况变更不可单独撤销");
     if (!record.deleted) {
       const data = { deleted: true, deletedBy: actor.openId, deletedAt: ctx.nowStr };
