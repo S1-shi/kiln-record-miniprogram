@@ -19,6 +19,7 @@
   </view>
   <view wx:if="{{error || loading}}" class="card">{{error || '正在计算…'}}</view>
   <block wx:if="{{result}}">
+    <button class="btn btn-secondary" bindtap="excel">导出区间 Excel</button>
     <view class="card">
       <view class="muted">称重产量 · kg</view>
       <view class="total num">{{result.total}}</view>

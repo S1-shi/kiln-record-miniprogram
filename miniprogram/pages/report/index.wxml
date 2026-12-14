@@ -1,5 +1,6 @@
 <view class="page-container">
   <navigator class="btn btn-secondary" wx:if="{{ready}}" url="/pages/analysis/index?date={{bizDate}}">月报与生产分析 ›</navigator>
+  <button class="btn btn-secondary" wx:if="{{ready}}" bindtap="excel">导出 Excel · 日报与明细</button>
   <date-switcher value="{{bizDate}}" bind:change="onDateChange" />
   <view class="empty-state" wx:if="{{!ready}}">{{loadError || '正在加载'}}</view>
   <seg-tabs wx:if="{{ready}}" tabs="{{reportTabs}}" active-id="{{activeTab}}" bind:change="onTabChange" />

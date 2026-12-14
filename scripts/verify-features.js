@@ -170,5 +170,12 @@ module.exports = async function verifyFeatures() {
     assert.equal(chart.points[1].x,300);
     assert.equal(chart.events[0].x,425);
   }
+  {
+    const x=require("../miniprogram/utils/xlsx");
+    const file=Buffer.from(x.daily(await local.getDailyReport(bizDate)));
+    assert.equal(file.readUInt32LE(),0x04034b50);
+    assert(file.includes(Buffer.from("测温")));
+    assert(Buffer.from(x.workbook({测试:[["=1+1<&"]]})).includes(Buffer.from("=1+1&lt;&amp;")));
+  }
   console.log("[PASS] 扩展业务规则及操作回归");
 };

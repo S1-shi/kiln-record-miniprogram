@@ -30,6 +30,11 @@ Page({
   price(e) { this.setData({price:e.detail.value}); },
   calculate() { this.setData({filters:{...this.data.filters,price:this.data.price || ""}}); return this.refresh(); },
   clear() { this.setData({filters:{},price:""}); return this.refresh(); },
+  excel() {
+    const x=require("../../utils/xlsx");
+    try { x.share("生产分析_"+this.data.start+"_"+this.data.end,x.monthly(this.data.result)); }
+    catch(e) { ui.toast(e.message); }
+  },
   async refresh() {
     const seq=this.seq=(this.seq||0)+1;
     const {start,end,filters}=this.data;
