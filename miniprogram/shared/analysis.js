@@ -66,6 +66,16 @@ async function analyze(store,p,actor,ctx) {
         percent:to>from ? round(ms*100/(to-from)) : 0,switches});
     }
   }
+  let costs=null;
+  if (energy && !p.shift && (actor.canManage || actor.role==="leader")) {
+    const records=await store.range(C.WORK,start,end);
+    const materials=records.filter(r=>r.kind==="raw" && r.direction==="领用");
+    const material=round(materials.reduce((s,r)=>s+r.price*r.kg,0));
+    const fees=records.filter(r=>r.kind==="cost");
+    const items=["电费","人工","包装","其他"].map(name=>({name,amount:round(fees.filter(r=>r.category===name).reduce((s,r)=>s+r.amount,0))}));
+    const sum=round(items.reduce((s,r)=>s+r.amount,material+(energy.cost||0)));
+    costs={items,material,sum,missingPrice:materials.filter(r=>!r.price).length};
+  }
   const groups=new Map();
   for (const day of days) {
     const monday=shiftDate(day.date,-((new Date(day.date+"T00:00:00Z").getUTCDay()+6)%7));
@@ -76,7 +86,8 @@ async function analyze(store,p,actor,ctx) {
   const trend=[...groups].map(([date,kg],i,items)=>({date,kg,width:round(100*kg/max),
     delta:i ? round(kg-items[i-1][1]) : null}));
   const total=round(days.reduce((sum,r)=>sum+r.kg,0));
-  return [{start,end,total,count:outputs.length,options,days,trend,energy,utilization}];
+  if (costs) costs.perKg=total ? round(costs.sum/total,4) : null;
+  return [{start,end,total,costs,count:outputs.length,options,days,trend,energy,utilization}];
 }
 
 module.exports={analyze};

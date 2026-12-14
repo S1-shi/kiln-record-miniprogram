@@ -1,6 +1,7 @@
 <view class="page-container">
   <view class="card" wx:if="{{access.role}}">
     <view class="section-title">生产管理</view>
+    <navigator class="btn btn-secondary" wx:if="{{access.canManage || access.role === 'leader'}}" url="/pages/book/index?kind=costs">生产费用</navigator>
     <navigator class="btn btn-secondary" wx:if="{{access.role}}" url="/pages/book/index?kind=tasks">今日待办</navigator>
     <navigator class="btn btn-secondary" wx:if="{{access.role}}" url="/pages/book/index?kind=gaps">漏填检查</navigator>
     <navigator class="btn btn-secondary" wx:if="{{access.role}}" url="/pages/book/index?kind=trace">批次追溯</navigator>

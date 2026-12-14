@@ -92,6 +92,10 @@ function inventory(kind,out) {
 }
 
 const readers = {
+  costs(store,p,actor) {
+    requireManager(actor);
+    return work("cost")(store);
+  },
   analysis:require("./analysis").analyze,
   async tasks(store,p,actor,ctx) {
     const date=ctx.bizDate;
@@ -224,6 +228,12 @@ const readers = {
 };
 
 const commands = {
+  cost(store,p,actor,ctx) {
+    requireManager(actor);
+    check(["电费","人工","包装","其他"].includes(p.category),"请选择费用类型");
+    return create(store,"cost",p,ctx,{category:p.category,amount:number(p.amount),note:text(p.note)});
+  },
+
   async service(store,p,actor,ctx) {
     const furnaceCode=key(p.furnaceCode);
     await store.master(C.FURNACES,furnaceCode);

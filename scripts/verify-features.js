@@ -157,5 +157,11 @@ module.exports = async function verifyFeatures() {
     assert.equal(row.percent,100);
     assert.equal(row.stopped,0);
   }
+  {
+    await local.operate({op:"cost",category:"电费",amount:"21.50",note:"电表"});
+    const [r]=await local.queryBook({kind:"analysis",start:bizDate,end:bizDate,price:"1"});
+    assert.equal(r.costs.material,32.32);
+    assert.equal(r.costs.sum,calc.roundNumber(21.5+32.32+r.energy.gas));
+  }
   console.log("[PASS] 扩展业务规则及操作回归");
 };

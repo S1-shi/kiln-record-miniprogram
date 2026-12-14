@@ -40,6 +40,13 @@
         <view class="bar" style="width:{{item.width}}%"></view>
       </block>
     </view>
+    <view class="card" wx:if="{{result.costs}}">
+      <view class="section-title">已录成本 · {{result.costs.sum}} 元</view>
+      <view>领用原料 {{result.costs.material}} 元 · {{result.costs.missingPrice}} 笔无单价</view>
+      <view wx:for="{{result.costs.items}}" wx:key="name">{{item.name}} {{item.amount}} 元</view>
+      <view wx:if="{{result.costs.perKg !== null}}">已录单位成本 {{result.costs.perKg}} 元/kg</view>
+      <view class="muted">仅汇总已录费用，缺少气价或气耗时对应金额未计入。</view>
+    </view>
     <view class="card" wx:if="{{result.utilization.length}}">
       <view class="section-title">窑炉利用率</view>
       <view class="muted">按批次起止计算至当前，未覆盖时段计为停机估算。历史缺失会低估运行时间。</view>

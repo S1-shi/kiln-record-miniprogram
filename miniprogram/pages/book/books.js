@@ -16,6 +16,12 @@ function inventoryBook(name,out) {
 }
 
 const books = {
+  costs:{
+    name:"生产费用",dated:true,manager:true,hint:"所选日期为记账日，下方展示所有记录。原料按领用单价、燃气按分析页输入单价另计。",
+    view:r=>({title:r.category+" · "+r.amount+" 元",detail:r.bizDate+" "+r.note}),
+    actions:r=>r ? [] : [{label:"新增费用",op:"cost",fields:[field("category","类型",null,["电费","人工","包装","其他"]),
+      field("amount","金额 元","digit"),field("note","费用说明")]}],
+  },
   tasks:{name:"今日待办",view:r=>r},
   gaps:{
     name:"漏填检查",dated:true,hint:"检查已开始班次的燃气，以及有产量炉次的测温和批次关联。当前班次可在交班前补齐。",
