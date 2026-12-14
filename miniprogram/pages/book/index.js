@@ -77,6 +77,14 @@ Page({
     const value = field.options.length ? field.options[e.detail.value] : e.detail.value;
     this.setData({ ["fields[" + i + "].value"]: value });
   },
+  preview(e) { wx.previewImage({urls:[e.currentTarget.dataset.url]}); },
+  photo(e) {
+    const i=e.currentTarget.dataset.i;
+    wx.chooseMedia({count:1,mediaType:["image"],sizeType:["compressed"],success:res=>{
+      if (res.tempFiles[0].size>5*1024*1024) return ui.toast("请选择 5 MB 以内的照片");
+      this.setData({["fields["+i+"].value"]:res.tempFiles[0].tempFilePath});
+    }});
+  },
   save() {
     return ui.withSubmission(this, async () => {
       const row = this.selected;
@@ -86,6 +94,15 @@ Page({
         bizDate: this.data.date, ...this.action.extra, ...body };
       if (!await ui.confirm(this.action.label, this.data.target || "确认保存本次填写的内容？")) return;
       try {
+        if (payload.photo) {
+          if (this.access.demo) {
+            const fs=wx.getFileSystemManager();
+            payload.photo=fs.saveFileSync(payload.photo);
+          } else {
+            const cloudPath="incidents/"+Date.now()+"-"+Math.random().toString(36).slice(2)+".jpg";
+            payload.photo=(await wx.cloud.uploadFile({filePath:payload.photo,cloudPath})).fileID;
+          }
+        }
         await service.operate(payload);
         ui.success("已保存");
         await this.load();

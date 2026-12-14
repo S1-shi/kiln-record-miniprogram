@@ -16,6 +16,14 @@ function inventoryBook(name,out) {
 }
 
 const books = {
+  issues:{
+    name:"生产异常",
+    view:r=>({title:[r.furnaceCode,r.level,r.status].join(" · "),detail:[r.createdAt,r.note,r.solution].filter(Boolean).join("\n"),photo:r.photo}),
+    actions:r=>!r ? [{label:"上报异常",op:"issue",fields:[field("furnaceCode","炉号","furnace"),
+      field("level","级别",null,["一般","紧急"]),field("note","现象与影响"),field("photo","现场照片（选填）","photo")]}] :
+      r.status==="待处理" ? [{label:"认领处理",op:"claim",fields:[]}] :
+      r.status==="处理中" ? [{label:"关闭异常",op:"resolve",fields:[field("note","处理结果","text",[],"")]}] : [],
+  },
   quality:{
     name:"批次质检",dated:true,hint:"选择取样生产日后新增。列表展示所有批次，合格率按每个样品的最终结果计算。",
     view:r=>({title:r.productCode+" · "+r.sample+" · "+r.result,

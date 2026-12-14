@@ -92,6 +92,7 @@ function inventory(kind,out) {
 }
 
 const readers = {
+  issues:work("issue"),
   async quality(store) {
     const rows=await work("quality")(store);
     const counts=new Map();
@@ -163,6 +164,28 @@ const readers = {
 };
 
 const commands = {
+  async issue(store,p,actor,ctx) {
+    const furnaceCode=key(p.furnaceCode);
+    await store.master(C.FURNACES,furnaceCode);
+    check(["一般","紧急"].includes(p.level),"请选择级别");
+    const photo=text(p.photo || "",400,false);
+    check(!photo || (actor.demo ? /^(wxfile:|https?:\/\/(usr|store))/.test(photo) :
+      /^cloud:\/\/[\w.-]+\/incidents\/[\w.-]+$/.test(photo)),"图片路径无效");
+    return create(store,"issue",p,ctx,{furnaceCode,level:p.level,note:text(p.note,200),photo,status:"待处理"});
+  },
+  claim(store,p,actor,ctx) {
+    return update(store,"issue",p,ctx,old=>{
+      check(old.status==="待处理","该异常已有人处理");
+      return {status:"处理中",handler:ctx.operatorOpenId};
+    });
+  },
+  resolve(store,p,actor,ctx) {
+    return update(store,"issue",p,ctx,old=>{
+      check(old.status==="处理中" && (actor.canManage || old.handler===ctx.operatorOpenId),"请由处理人关闭");
+      return {status:"已关闭",solution:text(p.note,200)};
+    });
+  },
+
   async sample(store,p,actor,ctx) {
     const run=await store.get(C.RUNS,key(p.runId));
     check(run,"未找到批次");

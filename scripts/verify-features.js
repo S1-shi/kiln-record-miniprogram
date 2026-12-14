@@ -98,5 +98,14 @@ module.exports = async function verifyFeatures() {
     assert.equal(latest.passRate,100);
     assert.equal(latest.original,"不合格");
   }
+  {
+    const p={op:"issue",furnaceCode:"F1",note:"异常",level:"紧急"};
+    await assert.rejects(()=>local.operate({...p,photo:"https://test"}),/图片/);
+    const row=await local.operate(p);
+    const next={op:"resolve",id:row._id,revision:1,note:"完成"};
+    await assert.rejects(()=>local.operate(next),/处理/);
+    await local.operate({...next,op:"claim"});
+    assert.equal((await local.operate({...next,revision:2})).status,"已关闭");
+  }
   console.log("[PASS] 扩展业务规则及操作回归");
 };

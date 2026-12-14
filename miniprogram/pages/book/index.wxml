@@ -9,6 +9,7 @@
       <picker wx:elif="{{item.type === 'date'}}" mode="date" value="{{item.value || date}}" data-i="{{index}}" bindchange="input">
         <view class="picker-box">{{item.value || '选择日期'}} ▾</view>
       </picker>
+      <button wx:elif="{{item.type === 'photo'}}" class="btn btn-secondary" data-i="{{index}}" bindtap="photo">{{item.value ? '照片已选 · 重选' : '选择照片'}}</button>
       <input wx:else class="form-input" type="{{item.type || 'text'}}" data-i="{{index}}" value="{{item.value}}" bindinput="input" maxlength="200" />
     </view>
     <button class="btn btn-primary" disabled="{{submitting}}" bindtap="save">确认{{label}}</button>
@@ -25,6 +26,7 @@
     <view class="card" wx:for="{{rows}}" wx:key="index">
       <view class="section-title">{{item.title}}</view>
       <view class="detail" user-select="{{true}}">{{item.detail}}</view>
+      <image wx:if="{{item.photo}}" src="{{item.photo}}" mode="aspectFill" style="width:160rpx;height:160rpx" bindtap="preview" data-url="{{item.photo}}" />
       <button wx:for="{{item.actions}}" wx:for-item="label" wx:for-index="a" wx:key="*this"
         class="btn btn-secondary" bindtap="edit" data-row="{{item.index}}" data-action="{{a}}">{{label}}</button>
     </view>
