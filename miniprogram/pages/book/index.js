@@ -57,8 +57,9 @@ Page({
     this.selected = this.items[row] || null;
     this.action = this.spec.actions(this.selected, this.access)[action];
     const fields = this.action.fields.map((field) => {
-      const options = field.options || [];
-      return { ...field, options, value: field.value ?? this.selected?.[field.key] ?? "" };
+      const options = field.type==="furnace" ? this.master.furnaces.map(f=>f.code)
+        : field.type==="product" ? this.master.products.map(p=>p.code) : field.options || [];
+      return { ...field, options, value: field.value ?? this.selected?.[field.key] ?? (field.type==="date" ? this.data.date : "") };
     });
     this.setData({ fields, editing: true, label: this.action.label,
       target: this.selected ? this.spec.view(this.selected, this.access).title : "" });

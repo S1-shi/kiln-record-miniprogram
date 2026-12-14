@@ -70,6 +70,23 @@ async function update(store, kind, p, ctx, apply) {
 }
 
 const readers = {
+  async plans(store,p,actor,ctx) {
+    const { shiftDate,daysBetweenInclusive }=require("./date");
+    const plans=await work("plan")(store);
+    const active=plans.filter(r=>!r.cancelled && r.start<=ctx.bizDate);
+    const start=active.reduce((date,r)=>r.start<date?r.start:date,ctx.bizDate);
+    const rows=active.length ? await store.range(C.OUTPUTS,start,ctx.bizDate) : [];
+    return plans.map(plan=>{
+      const actual=round(rows.filter(r=>!r.deleted && r.bizDate>=plan.start && r.bizDate<=plan.end &&
+        r.furnaceCode===plan.furnaceCode && r.productCode===plan.productCode).reduce((s,r)=>s+r.weightKg,0));
+      const remaining=round(Math.max(0,plan.target-actual));
+      const elapsed=daysBetweenInclusive(plan.start,ctx.bizDate);
+      const days=actual ? Math.ceil(remaining*elapsed/actual) : Infinity;
+      const eta=!remaining ? "已达标" : plan.end<ctx.bizDate ? "已逾期" :
+        days<=3650 ? shiftDate(ctx.bizDate,days) : "暂无估计";
+      return {...plan,actual,remaining,percent:round(actual*100/plan.target),eta};
+    });
+  },
   async handover(store,p,actor,ctx) {
     const bizDate = readBizDate(p.bizDate,ctx.bizDate);
     const [rows,outputs,gas] = await Promise.all([store.list(C.WORK,{kind:"handover",bizDate}),
@@ -108,6 +125,32 @@ const readers = {
 };
 
 const commands = {
+  async plan(store,p,actor,ctx) {
+    requireManager(actor);
+    const start=readBizDate(p.start), end=readBizDate(p.end);
+    check(start<=end,"请核对计划日期");
+    const furnaceCode=key(p.furnaceCode), productCode=text(p.productCode,40), target=number(p.target);
+    await store.master(C.FURNACES,furnaceCode);
+    await store.master(C.PRODUCTS,productCode);
+    const id="calendar_"+furnaceCode;
+    const slots=(await store.get(C.WORK,id))?.slots || [];
+    check(!slots.some(s=>s.start<=end && s.end>=start),"该炉计划日期重叠");
+    const row=await create(store,"plan",p,ctx,{furnaceCode,productCode,start,end,target});
+    await store.put(C.WORK,id,{kind:"calendar",slots:[...slots,{start,end,id:row._id}]});
+    return row;
+  },
+  async cancelPlan(store,p,actor,ctx) {
+    requireManager(actor);
+    const row=await update(store,"plan",p,ctx,old=>{
+      check(!old.cancelled,"已取消");
+      return {cancelled:true,reason:text(p.reason)};
+    });
+    const id="calendar_"+row.furnaceCode;
+    const {slots}=await store.get(C.WORK,id);
+    await store.put(C.WORK,id,{kind:"calendar",slots:slots.filter(s=>s.id!==row._id)});
+    return row;
+  },
+
   handover(store,p,actor,ctx) {
     const date = readBizDate(p.bizDate);
     check(date <= ctx.bizDate && SHIFTS.some(s=>s.code===p.shift),"请核对交班日期及班次");

@@ -61,6 +61,10 @@ const tables = { ...COLLECTION_KEY_MAP, [C.FURNACES]: "furnaces", [C.RUNS]: "run
 function localStore(db) {
   const rows = (col) => db[tables[col] || col] || (db[tables[col] || col] = []);
   return {
+    range:(col,start,end)=>rows(col).filter(r=>r.bizDate>=start && r.bizDate<=end),
+    master(col,code) {
+      if (!rows(col).some(r=>r.code===code && r.active!==false)) throw new BusinessError("基础资料不可用");
+    },
     get: (col, id) => rows(col).find((r) => r._id === id),
     list: (col, filter) => rows(col).filter((row) => Object.entries(filter).every(([k,v]) => row[k] === v)),
     put(col, id, data) {

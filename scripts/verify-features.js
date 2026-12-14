@@ -61,5 +61,17 @@ module.exports = async function verifyFeatures() {
     await local.operate(command);
     assert((await local.queryBook({kind:"handover",bizDate})).some(r=>r.status==="已接班" && r.weight>0));
   }
+  {
+    const p={op:"plan",furnaceCode:"F1",productCode:"奶黄",start:bizDate,end:"2026-12-09",target:20000};
+    await assert.rejects(()=>local.operate({...p,end:"2026-12-01"}),/日期/);
+    await local.operate(p);
+    await assert.rejects(()=>local.operate(p),/重叠/);
+    assert.equal((await local.queryBook({kind:"plans"}))[0].target,20000);
+  }
+  {
+    const [row]=await local.queryBook({kind:"plans"});
+    assert(row.actual>0 && row.remaining===row.target-row.actual && row.eta);
+    assert(row.percent>0);
+  }
   console.log("[PASS] 扩展业务规则及操作回归");
 };

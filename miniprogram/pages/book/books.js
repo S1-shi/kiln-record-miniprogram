@@ -3,6 +3,15 @@ function field(key, label, type, options, value) {
 }
 
 const books = {
+  plans:{
+    name:"生产计划",hint:"按计划期内同炉同品种称重计算。预计日期按已过生产日平均产量推算。",
+    view:r=>({title:r.furnaceCode+" · "+r.productCode+" · "+r.target+" kg",
+      detail:r.start+" 至 "+r.end+(r.cancelled ? " 已取消 "+r.reason : "\n完成 "+r.actual+" kg（"+r.percent+"%）  剩余 "+r.remaining+" kg\n预计 "+r.eta)}),
+    actions:(r,a)=>!(a.canManage || a.role==="leader") ? [] : !r ?
+      [{label:"安排生产",op:"plan",fields:[field("furnaceCode","炉号","furnace"),field("productCode","产品","product"),
+        field("start","开始生产日","date"),field("end","结束生产日","date"),field("target","目标 kg","digit")]}] :
+      r.cancelled ? [] : [{label:"取消计划",op:"cancelPlan",fields:[field("reason","取消原因")]}],
+  },
   handover: {
     name:"电子交接班",dated:true,hint:"产量及气耗为实时汇总。交接签字后说明锁定，演示模式可模拟双方。",
     view:r=>({title:r.name+" · "+(r.status || "待交班"),detail:[
