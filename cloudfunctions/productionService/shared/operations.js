@@ -92,6 +92,48 @@ function inventory(kind,out) {
 }
 
 const readers = {
+  async tasks(store,p,actor,ctx) {
+    const date=ctx.bizDate;
+    const [gaps,handovers,issues,services,plans,checks]=await Promise.all([
+      readers.gaps(store,{bizDate:date},actor,ctx),work("handover")(store),work("issue")(store),
+      work("service")(store),readers.plans(store,p,actor,ctx),work("quality")(store)]);
+    const tasks=gaps.map(g=>({...g,to:"gaps"}));
+    const add=(to,title,detail,day=date)=>tasks.push({to,title,detail,day});
+    for (const r of issues) if (r.status!=="已关闭") add("issues",r.level+" · "+r.status,r.furnaceCode+" "+r.note);
+    for (const r of handovers) if (r.status==="待接班")
+      add("handover",r.bizDate+" "+SHIFTS.find(s=>s.code===r.shift)?.name+"待接班",r.note,r.bizDate);
+    const latest=new Set();
+    for (const r of services.sort((a,b)=>b.createdAtMs-a.createdAtMs)) {
+      const id=r.furnaceCode+"/"+r.device;
+      if (!latest.has(id) && r.due<=date) add("service",id+" · 保养到期",r.due);
+      latest.add(id);
+    }
+    for (const r of plans) if (!r.cancelled && (!r.remaining || r.end<=date))
+      add("plans",r.furnaceCode+" · "+r.productCode,!r.remaining?"计划达标":"到期剩余 "+r.remaining+" kg");
+    for (const r of checks) if (r.result==="不合格") add("quality",r.original?"复检不合格":"等待复检",r.sample,r.bizDate);
+    return tasks;
+  },
+  async gaps(store,p,actor,ctx) {
+    const bizDate=readBizDate(p.bizDate,ctx.bizDate);
+    const rows=await readers.history(store,p,actor,ctx);
+    const gaps=[];
+    const {shiftAt}=require("./domainRules");
+    for (const s of SHIFTS) {
+      if (bizDate>ctx.bizDate || (bizDate===ctx.bizDate &&
+        SHIFTS.findIndex(r=>r.code===ctx.shift)<SHIFTS.indexOf(s))) continue;
+      const inShift=rows.filter(r=>(r.shift || (r.measuredAt && shiftAt(r.measuredAt)))===s.code);
+      if (!inShift.some(r=>r.table===C.ENERGIES)) gaps.push({title:s.name+" · 缺燃气",detail:bizDate});
+      const outputs=inShift.filter(r=>r.table===C.OUTPUTS);
+      for (const code of new Set(outputs.map(r=>r.furnaceCode))) {
+        const prefix=code+" · "+s.name;
+        if (!inShift.some(r=>r.furnaceCode===code && r.table===C.TEMPERATURES))
+          gaps.push({title:prefix+" · 缺温度",detail:"本班已有称重"});
+        const missing=outputs.filter(r=>r.furnaceCode===code && !r.runId);
+        if (missing.length) gaps.push({title:prefix+" · 未关联批次",detail:missing.length+" 条称重，请核对历史记录"});
+      }
+    }
+    return gaps;
+  },
   async trace(store,p,actor,ctx) {
     const date=readBizDate(p.bizDate,ctx.bizDate);
     const runs=(await store.list(C.RUNS,{})).filter(r=>r.startDate<=date && (!r.endDate || r.endDate>=date));

@@ -26,6 +26,7 @@
     <view class="card" wx:for="{{rows}}" wx:key="index">
       <view class="section-title">{{item.title}}</view>
       <view class="detail" user-select="{{true}}">{{item.detail}}</view>
+      <navigator wx:if="{{item.to}}" class="btn btn-secondary" url="/pages/book/index?kind={{item.to}}&amp;date={{item.day || date}}">查看相关台账 ›</navigator>
       <image wx:if="{{item.photo}}" src="{{item.photo}}" mode="aspectFill" style="width:160rpx;height:160rpx" bindtap="preview" data-url="{{item.photo}}" />
       <button wx:for="{{item.actions}}" wx:for-item="label" wx:for-index="a" wx:key="*this"
         class="btn btn-secondary" bindtap="edit" data-row="{{item.index}}" data-action="{{a}}">{{label}}</button>

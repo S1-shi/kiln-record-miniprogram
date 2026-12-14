@@ -1,5 +1,6 @@
 <page-meta page-style="{{pageStyle}}" />
 <view class="page-container">
+  <navigator class="btn btn-secondary" wx:if="{{ready}}" url="/pages/book/index?kind=tasks">今日待办 · 漏填与交接检查 ›</navigator>
   <view class="status-pill" bindtap="goSettings">
     <view class="status-pill-left">
       <view class="pill-dot {{modeInfo.mode === 'cloud' ? 'pill-dot--cloud' : 'pill-dot--local'}}"></view>

@@ -16,6 +16,11 @@ function inventoryBook(name,out) {
 }
 
 const books = {
+  tasks:{name:"今日待办",view:r=>r},
+  gaps:{
+    name:"漏填检查",dated:true,hint:"检查已开始班次的燃气，以及有产量炉次的测温和批次关联。当前班次可在交班前补齐。",
+    view:r=>r,
+  },
   trace:{
     name:"批次追溯",dated:true,hint:"展示所选生产日涉及的批次全周期记录。累计包含期初产量。",
     view:r=>({title:[r.furnaceCode,r.productCode,r.weight+" kg"].join(" · "),

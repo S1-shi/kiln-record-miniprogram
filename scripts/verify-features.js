@@ -118,5 +118,14 @@ module.exports = async function verifyFeatures() {
     const batch=rows.find(r=>r._id==="run_f1_nh");
     assert(batch.weight>0 && batch.checks.includes("S1") && batch.people && batch.events);
   }
+  {
+    const rows=await require("../shared/operations").query({list:(col)=>col==="output_records"?[{shift:"day",furnaceCode:"F1"}]:[]},{kind:"gaps",bizDate}, {},ctx);
+    assert(rows.some(r=>r.title.includes("温度")) && rows.some(r=>r.title.includes("批次")));
+    assert.equal(rows.filter(r=>r.title.includes("燃气")).length,1);
+  }
+  {
+    const tasks=await local.queryBook({kind:"tasks"});
+    assert(tasks.some(r=>r.to==="service") && !tasks.some(r=>r.to==="issues"));
+  }
   console.log("[PASS] 扩展业务规则及操作回归");
 };
