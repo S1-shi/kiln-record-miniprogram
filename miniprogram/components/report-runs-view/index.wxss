@@ -1,6 +1,6 @@
 .rrv-row {
   padding: 18rpx 0;
-  border-bottom: 1rpx solid #f1f5f9;
+  border-bottom: 1rpx solid var(--border-divider);
 }
 
 .rrv-row:last-child {
@@ -22,15 +22,15 @@
 
 .rrv-name {
   font-weight: 600;
-  color: #111827;
+  color: var(--text-primary);
 }
 
 .rrv-prod {
   font-size: 22rpx;
   font-weight: 600;
-  color: #1e293b;
-  background: #ffffff;
-  border: 1rpx solid #cbd5e1;
+  color: var(--text-secondary);
+  background: var(--bg-subtle);
+  border: 1rpx solid var(--border-default);
   padding: 2rpx 12rpx;
   border-radius: 6rpx;
 }
@@ -42,9 +42,10 @@
 .rrv-kg {
   font-size: 30rpx;
   font-weight: 700;
+  color: var(--text-primary);
 }
 
 .rrv-sub {
   font-size: 23rpx;
-  color: #64748b;
+  color: var(--text-muted);
 }

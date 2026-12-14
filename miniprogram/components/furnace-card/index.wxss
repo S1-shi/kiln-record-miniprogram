@@ -2,29 +2,35 @@
   border-radius: 20rpx;
   margin-bottom: 20rpx;
   overflow: hidden;
-  border: 1rpx solid #bfe0cb;
-  background: #e7f4ec;
+  background: var(--bg-card);
+  border: 1rpx solid var(--border-default);
+  border-left: 8rpx solid var(--status-running);
+  box-shadow: var(--shadow-card);
 }
 
-/* 不同炉况赋予清晰的非白卡片底色 */
+/* 纯白主卡 + 左侧状态色条；仅高危异常轻染红底以突出故障 */
 .fc-card--running {
-  background: #e7f4ec;
-  border-color: #bfe0cb;
+  background: var(--bg-card);
+  border-color: var(--border-default);
+  border-left-color: var(--status-running);
 }
 
 .fc-card--stopped {
-  background: #e6e9ef;
-  border-color: #cbd2dc;
+  background: var(--status-stopped-card);
+  border-color: var(--border-default);
+  border-left-color: var(--status-stopped);
 }
 
 .fc-card--amber {
-  background: #fef5e3;
-  border-color: #f3ce88;
+  background: var(--bg-card);
+  border-color: var(--status-amber-border);
+  border-left-color: var(--status-amber);
 }
 
 .fc-card--danger {
-  background: #fdecec;
-  border-color: #f5b4b4;
+  background: var(--status-danger-bg);
+  border-color: var(--status-danger-border);
+  border-left-color: var(--status-danger);
 }
 
 .fc-head {
@@ -46,16 +52,16 @@
 .fc-name {
   font-size: 34rpx;
   font-weight: 800;
-  color: #0f172a;
+  color: var(--text-primary);
   line-height: 1.2;
 }
 
 .fc-product {
   font-size: 23rpx;
   font-weight: 600;
-  color: #1e293b;
-  background: #ffffff;
-  border: 1rpx solid #cbd5e1;
+  color: var(--text-secondary);
+  background: var(--bg-subtle);
+  border: 1rpx solid var(--border-default);
   padding: 2rpx 14rpx;
   border-radius: 8rpx;
   white-space: nowrap;
@@ -71,12 +77,12 @@
 .fc-total-num {
   font-size: 36rpx;
   font-weight: 800;
-  color: #0f172a;
+  color: var(--text-primary);
 }
 
 .fc-unit {
   font-size: 22rpx;
-  color: #64748b;
+  color: var(--text-muted);
 }
 
 .fc-shifts {
@@ -90,28 +96,49 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: #ffffff;
+  background: var(--bg-subtle);
+  border: 1rpx solid var(--border-divider);
   border-radius: 10rpx;
   padding: 10rpx 14rpx;
 }
 
+.fc-card--danger .fc-shift {
+  background: var(--bg-card);
+  border-color: var(--status-danger-border);
+}
+
+.fc-card--stopped .fc-shift {
+  background: var(--status-stopped-bg);
+  border-color: transparent;
+}
+
 .fc-shift-label {
   font-size: 22rpx;
-  color: #64748b;
+  color: var(--text-muted);
 }
 
 .fc-shift-val {
   font-size: 26rpx;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--text-primary);
 }
 
 .fc-actions {
   display: flex;
   align-items: center;
-  background: rgba(255, 255, 255, 0.58);
-  border-top: 1rpx solid rgba(15, 23, 42, 0.08);
+  background: var(--bg-subtle);
+  border-top: 1rpx solid var(--border-divider);
   height: 78rpx;
+}
+
+.fc-card--amber .fc-actions {
+  background: var(--status-amber-surface);
+  border-top-color: var(--status-amber-border);
+}
+
+.fc-card--danger .fc-actions {
+  background: var(--status-danger-surface);
+  border-top-color: var(--status-danger-border);
 }
 
 .fc-action {
@@ -122,16 +149,16 @@
   justify-content: center;
   font-size: 25rpx;
   font-weight: 600;
-  color: #334155;
+  color: var(--text-secondary);
 }
 
 .fc-action--primary {
-  color: #0f172a;
+  color: var(--color-primary);
   font-weight: 700;
 }
 
 .fc-divider {
   width: 1rpx;
   height: 28rpx;
-  background: rgba(15, 23, 42, 0.14);
+  background: var(--border-default);
 }

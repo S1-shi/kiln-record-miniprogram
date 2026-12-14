@@ -5,7 +5,7 @@
 .rof-recent {
   margin-top: 28rpx;
   padding-top: 20rpx;
-  border-top: 1rpx solid #f1f5f9;
+  border-top: 1rpx solid var(--border-divider);
 }
 
 .rof-recent-head {
@@ -17,7 +17,7 @@
 
 .rof-sum {
   font-weight: 700;
-  color: #111827;
+  color: var(--color-primary);
 }
 
 .rof-tags {
@@ -31,15 +31,15 @@
   align-items: center;
   gap: 10rpx;
   padding: 8rpx 14rpx;
-  background: #ffffff;
-  border: 1rpx solid #cbd5e1;
+  background: var(--bg-subtle);
+  border: 1rpx solid var(--border-input);
   border-radius: 10rpx;
   font-size: 23rpx;
-  color: #1e293b;
+  color: var(--text-primary);
 }
 
 .rof-del {
-  color: #dc2626;
+  color: var(--status-danger-text);
   font-weight: 700;
   padding: 0 4rpx;
 }

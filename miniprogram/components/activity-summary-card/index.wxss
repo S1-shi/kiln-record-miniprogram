@@ -1,6 +1,4 @@
 .asc-card {
-  background: #f4f1ea;
-  border-color: #ddd6c7;
   padding-bottom: 18rpx;
 }
 
@@ -13,10 +11,9 @@
 .asc-count {
   font-size: 22rpx;
   font-weight: 700;
-  color: #44403c;
-  background: #ffffff;
-  border: 1rpx solid #d6cec0;
-  padding: 2rpx 12rpx;
+  color: var(--color-primary-pressed);
+  background: var(--color-primary-soft);
+  padding: 2rpx 14rpx;
   border-radius: 999rpx;
 }
 
@@ -25,7 +22,7 @@
   align-items: center;
   gap: 10rpx;
   padding: 14rpx 8rpx;
-  border-bottom: 1rpx solid rgba(68, 56, 38, 0.1);
+  border-bottom: 1rpx solid var(--border-divider);
   font-size: 25rpx;
 }
 
@@ -34,9 +31,9 @@
 }
 
 .asc-row--fresh {
-  background: #fffdf7;
-  border: 1rpx solid #f3c978;
-  border-left: 8rpx solid #d97706;
+  background: var(--color-primary-tint);
+  border: 1rpx solid var(--color-primary-border);
+  border-left: 8rpx solid var(--color-primary);
   border-radius: 12rpx;
   padding: 14rpx 14rpx 14rpx 12rpx;
   margin-bottom: 8rpx;
@@ -46,7 +43,7 @@
   width: 12rpx;
   height: 12rpx;
   border-radius: 50%;
-  background: #d97706;
+  background: var(--color-primary);
   flex-shrink: 0;
   animation: ascPulse 1.8s ease-in-out infinite;
 }
@@ -54,8 +51,8 @@
 .asc-fresh-pill {
   font-size: 20rpx;
   font-weight: 700;
-  color: #b45309;
-  background: #fef3c7;
+  color: var(--color-primary-pressed);
+  background: var(--color-primary-soft);
   padding: 2rpx 10rpx;
   border-radius: 999rpx;
   flex-shrink: 0;
@@ -74,19 +71,19 @@
 }
 
 .asc-time {
-  color: #78716c;
+  color: var(--text-muted);
   font-size: 23rpx;
   flex-shrink: 0;
 }
 
 .asc-furnace {
   font-weight: 700;
-  color: #1c1917;
+  color: var(--text-primary);
   flex-shrink: 0;
 }
 
 .asc-desc {
-  color: #44403c;
+  color: var(--text-secondary);
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -96,14 +93,14 @@
 .asc-footer {
   margin-top: 12rpx;
   padding: 14rpx 0 4rpx;
-  border-top: 1rpx solid rgba(68, 56, 38, 0.1);
+  border-top: 1rpx solid var(--border-divider);
   text-align: center;
   font-size: 24rpx;
   font-weight: 600;
-  color: #292524;
+  color: var(--color-primary);
 }
 
 .asc-footer--subtle {
-  color: #78716c;
+  color: var(--text-muted);
   font-weight: 500;
 }

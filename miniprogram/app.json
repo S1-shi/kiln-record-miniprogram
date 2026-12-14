@@ -6,7 +6,7 @@
     "pages/settings/index"
   ],
   "window": {
-    "backgroundColor": "#F7F8FA",
+    "backgroundColor": "#F2F8FB",
     "backgroundTextStyle": "dark",
     "navigationBarBackgroundColor": "#FFFFFF",
     "navigationBarTitleText": "窑炉记录",
@@ -14,7 +14,7 @@
   },
   "tabBar": {
     "color": "#94A3B8",
-    "selectedColor": "#111827",
+    "selectedColor": "#0284C7",
     "backgroundColor": "#FFFFFF",
     "borderStyle": "black",
     "list": [

@@ -1,15 +1,15 @@
 .ref-calc {
-  background: #ffffff;
-  border: 1rpx solid #cbd5e1;
+  background: var(--color-primary-tint);
+  border: 1rpx solid var(--color-primary-border);
   border-radius: 12rpx;
   padding: 16rpx 20rpx;
   margin-bottom: 24rpx;
   font-size: 25rpx;
-  color: #475569;
+  color: var(--text-secondary);
 }
 
 .ref-calc-num {
   font-size: 32rpx;
   font-weight: 700;
-  color: #111827;
+  color: var(--color-primary);
 }
