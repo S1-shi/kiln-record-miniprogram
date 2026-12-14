@@ -63,7 +63,7 @@ function recordTime(bizDate, payload, field, ctx) {
 function shiftAt(time, chosen) {
   const clock = time.slice(11, 16);
   const actual = clock < "08:00" ? "night" : clock < "16:00" ? "day" : "mid";
-  if (chosen && chosen !== actual) throw new BusinessError("发生时间与班次不符，请重新选择");
+  if (readShift(chosen, actual) !== actual) throw new BusinessError("发生时间与班次不符，请重新选择");
   return actual;
 }
 
