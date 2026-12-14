@@ -92,6 +92,7 @@ function inventory(kind,out) {
 }
 
 const readers = {
+  service:work("service"),
   issues:work("issue"),
   async quality(store) {
     const rows=await work("quality")(store);
@@ -164,6 +165,14 @@ const readers = {
 };
 
 const commands = {
+  async service(store,p,actor,ctx) {
+    const furnaceCode=key(p.furnaceCode);
+    await store.master(C.FURNACES,furnaceCode);
+    const due=readBizDate(p.due);
+    check(due>=readBizDate(p.bizDate,ctx.bizDate) && ["维修","保养","巡检"].includes(p.action),"请核对日期及类型");
+    return create(store,"service",p,ctx,{furnaceCode,device:text(p.device,40),action:p.action,note:text(p.note,200),due});
+  },
+
   async issue(store,p,actor,ctx) {
     const furnaceCode=key(p.furnaceCode);
     await store.master(C.FURNACES,furnaceCode);

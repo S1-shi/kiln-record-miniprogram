@@ -16,6 +16,12 @@ function inventoryBook(name,out) {
 }
 
 const books = {
+  service:{
+    name:"维修与保养",hint:"同炉号、同设备以最近一次登记的下次保养日提醒。",
+    view:r=>({title:[r.furnaceCode,r.device,r.action].join(" · "),detail:[r.createdAt,r.note,"下次保养 "+r.due].join("\n")}),
+    actions:()=>[{label:"登记维保",op:"service",fields:[field("furnaceCode","炉号","furnace"),field("device","设备名称或编号"),
+      field("action","类别",null,["维修","保养","巡检"]),field("note","处理内容","text",[],""),field("due","下次保养日","date")]}],
+  },
   issues:{
     name:"生产异常",
     view:r=>({title:[r.furnaceCode,r.level,r.status].join(" · "),detail:[r.createdAt,r.note,r.solution].filter(Boolean).join("\n"),photo:r.photo}),

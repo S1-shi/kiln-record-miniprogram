@@ -107,5 +107,11 @@ module.exports = async function verifyFeatures() {
     await local.operate({...next,op:"claim"});
     assert.equal((await local.operate({...next,revision:2})).status,"已关闭");
   }
+  {
+    const p={op:"service",device:"电机",furnaceCode:"F1",action:"维修",note:"更换",due:bizDate};
+    await assert.rejects(()=>local.operate({...p,due:"2026-01-01"}),/日期/);
+    await local.operate(p);
+    assert.equal((await local.queryBook({kind:"service"}))[0].due,bizDate);
+  }
   console.log("[PASS] 扩展业务规则及操作回归");
 };
