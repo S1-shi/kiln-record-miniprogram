@@ -60,6 +60,13 @@ function recordTime(bizDate, payload, field, ctx) {
   return time;
 }
 
+function shiftAt(time, chosen) {
+  const clock = time.slice(11, 16);
+  const actual = clock < "08:00" ? "night" : clock < "16:00" ? "day" : "mid";
+  if (chosen && chosen !== actual) throw new BusinessError("发生时间与班次不符，请重新选择");
+  return actual;
+}
+
 function isBackfill(furnace, bizDate, time, ctx) {
   const stateTime = furnace.stateChangedAt || furnace.updatedAt || "";
   return bizDate < ctx.bizDate || time < stateTime;
@@ -209,8 +216,8 @@ function prepareOutputCreation(furnace, payload = {}, ctx = {}) {
   if (!furnace) throw new BusinessError("未找到对应窑炉");
 
   const bizDate = readBizDate(payload.bizDate, ctx.bizDate);
-  const shift = readShift(payload.shift, ctx.shift);
   const recordedAt = recordTime(bizDate, payload, "recordedAt", ctx);
+  const shift = shiftAt(recordedAt, payload.shift);
   const backfill = isBackfill(furnace, bizDate, recordedAt, ctx);
   const productCode = readText(payload.productCode) || (backfill ? "" : furnace.currentProduct);
   if (!productCode) throw new BusinessError("请先指定产品型号");
@@ -302,7 +309,7 @@ function prepareEventCreation(furnace, payload = {}, ctx = {}) {
   const backfill = isBackfill(furnace, bizDate, eventTime, ctx);
   return {
     bizDate,
-    shift: readShift(payload.shift, ctx.shift),
+    shift: shiftAt(eventTime, payload.shift),
     furnaceCode: payload.furnaceCode,
     furnaceName: furnace.name,
     runId: backfill ? "" : furnace.currentRunId || "",
@@ -464,6 +471,7 @@ module.exports = {
   BusinessError,
   readBizDate,
   isBackfill,
+  shiftAt,
   verifyEnergyRevision,
   buildSwitchPlan,
   prepareOutputCreation,
