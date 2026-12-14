@@ -30,6 +30,13 @@ Page({
   price(e) { this.setData({price:e.detail.value}); },
   calculate() { this.setData({filters:{...this.data.filters,price:this.data.price || ""}}); return this.refresh(); },
   clear() { this.setData({filters:{},price:""}); return this.refresh(); },
+  async desktop() {
+    if (!await ui.confirm("导出只读数据","文件包含所选范围的生产汇总，请仅转发给有权限的管理人员。")) return;
+    try {
+      const {snapshot}=require("../../utils/snapshot");
+      require("../../utils/xlsx").share("生产看板_"+this.data.end,snapshot(this.data.result),"json");
+    } catch(e) { ui.toast(e.message); }
+  },
   excel() {
     const x=require("../../utils/xlsx");
     try { x.share("生产分析_"+this.data.start+"_"+this.data.end,x.monthly(this.data.result)); }

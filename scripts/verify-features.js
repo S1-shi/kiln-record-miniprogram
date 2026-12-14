@@ -211,5 +211,12 @@ module.exports = async function verifyFeatures() {
     assert.equal(calls[0].touser,"a");
     assert(calls[0].data.thing1.value.includes("异常"));
   }
+  {
+    const {snapshot}=require("../miniprogram/utils/snapshot");
+    const [r]=await local.queryBook({kind:"analysis",start:bizDate,end:bizDate});
+    const json=snapshot({...r,operatorOpenId:"private"});
+    assert(!json.includes("private") && !json.includes("leaderName"));
+    assert.equal(calc.roundNumber(JSON.parse(json).rows.reduce((s,row)=>s+row.kg,0)),r.total);
+  }
   console.log("[PASS] 扩展业务规则及操作回归");
 };

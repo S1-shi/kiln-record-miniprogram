@@ -87,7 +87,14 @@ async function analyze(store,p,actor,ctx) {
     delta:i ? round(kg-items[i-1][1]) : null}));
   const total=round(days.reduce((sum,r)=>sum+r.kg,0));
   if (costs) costs.perKg=total ? round(costs.sum/total,4) : null;
-  return [{start,end,total,costs,count:outputs.length,options,days,trend,energy,utilization}];
+  const summary=new Map();
+  for (const r of outputs) {
+    const key=JSON.stringify([r.furnaceCode,r.productCode,r.shift]);
+    const entry=summary.get(key) || {code:r.furnaceCode,product:r.productCode,shift:r.shift,kg:0};
+    entry.kg=round(entry.kg+Number(r.weightKg));
+    summary.set(key,entry);
+  }
+  return [{start,end,total,breakdown:[...summary.values()],costs,count:outputs.length,options,days,trend,energy,utilization}];
 }
 
 module.exports={analyze};
