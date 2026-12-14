@@ -291,7 +291,7 @@ Page({
       fullPayload.timeStr = plugin.needsShift ? this.data.defaultTime : this.data.defaultTempTime;
     }
     if (!manualTime && !fullPayload.timeStr) fullPayload.expectedClockShift = this._clock.shift;
-    if (pluginId === "output") fullPayload.expectedStateVersion = furnace?.stateVersion || 0;
+    if (plugin.needsFurnace) fullPayload.expectedStateVersion = furnace?.stateVersion || 0;
 
     return ui.withSubmission(this, async () => {
       try {

@@ -13,7 +13,7 @@ async function findFurnace(code) {
 
 async function readCurrentRun(transaction, furnace) {
   const run = await readDoc(transaction, COLLECTIONS.RUNS, furnace.currentRunId);
-  if (!run || run.status !== "active" || run.furnaceCode !== furnace.code) {
+  if (!run || run.status !== "active" || run.furnaceCode !== furnace.code || run.productCode !== furnace.currentProduct) {
     throw new BusinessError("当前批次与炉况不一致，请联系管理员核对", "INCONSISTENT_RUN");
   }
   return run;

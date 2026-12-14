@@ -49,6 +49,7 @@ async function addFurnaceRecord(action, collection, prepare, timeField, payload,
   return runMutation(action, payload, actor, async (transaction, ctx) => {
     const furnace = await readDoc(transaction, COLLECTIONS.FURNACES, initial._id);
     const doc = prepare(furnace, payload, ctx);
+    if (doc.runId) await readCurrentRun(transaction, furnace);
     if (!doc.runId) {
       const run = await historicalRun(furnace, doc.bizDate, doc[timeField], doc.productCode);
       if (run) {

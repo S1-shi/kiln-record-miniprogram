@@ -264,6 +264,15 @@ function prepareOutputCreation(furnace, payload = {}, ctx = {}) {
 /**
  * 校验并构建炉温巡检记录
  */
+function checkBatch(furnace, payload, backfill) {
+  if (backfill) return;
+  verifyFurnaceRevision(furnace, payload.expectedStateVersion);
+  const product = readText(payload.productCode);
+  if (furnace.currentRunId && product && product !== furnace.currentProduct) {
+    throw new BusinessError("型号与在产批次不一致，请核对炉况", "STALE_FURNACE");
+  }
+}
+
 function prepareTempCreation(furnace, payload = {}, ctx = {}) {
   if (!furnace) throw new BusinessError("请选择有效的窑炉");
 
@@ -278,6 +287,7 @@ function prepareTempCreation(furnace, payload = {}, ctx = {}) {
   const bizDate = readBizDate(payload.bizDate, ctx.bizDate);
   const measuredAt = recordTime(bizDate, payload, "measuredAt", ctx);
   const backfill = isBackfill(furnace, bizDate, measuredAt, ctx);
+  checkBatch(furnace, payload, backfill);
   return {
     bizDate,
     furnaceCode: payload.furnaceCode,
@@ -309,6 +319,7 @@ function prepareEventCreation(furnace, payload = {}, ctx = {}) {
   const bizDate = readBizDate(payload.bizDate, ctx.bizDate);
   const eventTime = recordTime(bizDate, payload, "eventTime", ctx);
   const backfill = isBackfill(furnace, bizDate, eventTime, ctx);
+  checkBatch(furnace, payload, backfill);
   const historyOnly = ["停炉", "开炉", "转料"].includes(eventType);
   if (historyOnly && !backfill) throw new BusinessError("请从看板调整炉况，以同步批次");
   return {

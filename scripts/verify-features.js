@@ -21,5 +21,9 @@ module.exports = async function verifyFeatures() {
     assert.equal(rules.prepareEventCreation(furnace, { ...sample, eventType:"停炉",bizDate:"2026-12-06" },ctx).historyOnly,true);
     assert.equal(rules.buildSwitchPlan(furnace, {furnaceCode:"F1", actionType:"stop"}, ctx).buildEventDoc().stateChange,true);
   }
+  {
+    assert.throws(() => rules.prepareTempCreation(furnace, { ...sample,actualTemp:900,expectedStateVersion:1 },ctx), /状态/);
+    assert.throws(() => rules.prepareEventCreation(furnace, { ...sample,productCode:"X",eventType:"加料" },ctx), /在产/);
+  }
   console.log("[PASS] 扩展业务规则及操作回归");
 };
