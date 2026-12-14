@@ -654,4 +654,51 @@ describe("Pi Agent 只读审查执行器（scripts/ai-review/piRunner.js）", ()
 
     assert.equal(maskSecrets("token=abc123456", ["abc123456"]), "token=***");
   });
+
+  test("超长审查报告自动截断在 GitHub 评论上限内，fallback 双模型自动平分 Pi 超时预算", async () => {
+    const oversized = renderReviewComment({
+      headSha: "1234567",
+      mode: "parallel",
+      engine: "pi",
+      diffContext: { reviewedFiles: ["a.js"], totalFiles: 1, truncatedFiles: [], omittedFiles: [] },
+      results: [
+        { id: "deepseek", label: "DeepSeek", model: "deepseek-flash", thinkingLevel: "max", ok: true, text: "A".repeat(70_000), durationMs: 1000 },
+      ],
+    });
+    assert.ok(oversized.length <= 60_000);
+    assert.ok(oversized.includes("已自动截断"));
+
+    const seenTimeouts = [];
+    const fetchImpl = async (url, init = {}) => {
+      if (url.endsWith("/pulls/12/files?per_page=100&page=1")) {
+        return jsonResponse([{ filename: "shared/date.js", status: "modified", patch: "@@ -1 +1 @@\n+1" }]);
+      }
+      if (url.endsWith("/issues/12/comments?per_page=100&page=1")) return jsonResponse([]);
+      if (init.method === "POST") return jsonResponse({ id: 300 });
+      throw new Error(`未预期请求: ${url}`);
+    };
+
+    await runReviewPipeline({
+      event: {
+        repository: { full_name: "kuonyuma/qw-kiln-record" },
+        pull_request: { number: 12, title: "fallback timeout", base: { ref: "main" }, head: { ref: "f", sha: "1234567" } },
+      },
+      env: {
+        GITHUB_TOKEN: "ghp_token",
+        DEEPSEEK_API_KEY: "sk-ds-123456",
+        GEMINI_API_KEY: "gm-key-123456",
+        AI_REVIEW_MODE: "fallback",
+        AI_REVIEW_WORKSPACE: "/tmp/pr",
+      },
+      fetchImpl,
+      piRunnerImpl: async (opts) => {
+        seenTimeouts.push(opts.timeoutMs);
+        return { text: "### 结论\n- 可合并", usage: null };
+      },
+      logger: { log() {} },
+    });
+
+    assert.equal(seenTimeouts.length, 1);
+    assert.equal(seenTimeouts[0], 10 * 60 * 1000);
+  });
 });
