@@ -8,7 +8,8 @@
  * 2. 若本次 PR 已修改根目录 shared/xxx.js，则跳过 miniprogram/shared/xxx.js 与
  *    cloudfunctions/productionService/shared/xxx.js 两份同步副本，避免 3 倍重复送审；
  *    但若只改了副本未改根目录真源，则照常送审以便模型立刻揪出错误。
- * 3. 严格控制总 diff 体积，避免大 PR 触发上下文超限或异常账单。
+ * 3. 严格区分「部分截断（truncatedFiles）」与「完全未送审（omittedFiles）」，
+ *    避免误导模型对完全未展示的文件做臆测。
  */
 
 const DEFAULT_MAX_DIFF_CHARS = 200_000;
@@ -76,11 +77,13 @@ function findSharedMirrorSource(filename) {
 function prepareDiffContext(files, options = {}) {
   const maxDiffChars = Number(options.maxDiffChars) || DEFAULT_MAX_DIFF_CHARS;
   const maxFileChars = Number(options.maxFileChars) || DEFAULT_MAX_FILE_CHARS;
+  const filesCapped = Boolean(options.filesCapped);
 
   const changedPaths = new Set((files || []).map((f) => String(f.filename || "").replace(/\\/g, "/")));
   const reviewedFiles = [];
   const skippedFiles = [];
   const truncatedFiles = [];
+  const omittedFiles = [];
   const sections = [];
   let usedChars = 0;
   let budgetExhausted = false;
@@ -108,7 +111,7 @@ function prepareDiffContext(files, options = {}) {
     }
 
     if (budgetExhausted) {
-      truncatedFiles.push(filename);
+      omittedFiles.push(filename);
       continue;
     }
 
@@ -125,7 +128,7 @@ function prepareDiffContext(files, options = {}) {
 
     if (remaining <= header.length + footer.length + 120) {
       budgetExhausted = true;
-      truncatedFiles.push(filename);
+      omittedFiles.push(filename);
       continue;
     }
 
@@ -148,6 +151,8 @@ function prepareDiffContext(files, options = {}) {
     reviewedFiles,
     skippedFiles,
     truncatedFiles,
+    omittedFiles,
+    filesCapped,
     totalFiles: (files || []).length,
     totalChars: usedChars,
   };

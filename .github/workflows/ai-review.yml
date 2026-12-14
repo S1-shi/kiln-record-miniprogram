@@ -1,7 +1,8 @@
 name: ai-review
 
 # 独立于 ci.yml 的 verify 门禁：仅自动发表/更新 PR 审查评论，不阻塞合并。
-# 默认拉满 Flash 推理配置：DeepSeek deepseek-flash (reasoning_effort=max)；补填 GEMINI_API_KEY 后自动并行启用 gemini-3.8-flash (thinking_level=high)。
+# 安全隔离：只检出受信任基线分支（base.sha）中的审查脚本，PR diff 仅通过 GitHub API
+# 当作纯数据拉取，不在带密钥的环境中检出或执行 PR 分支代码。
 
 on:
   pull_request:
@@ -23,6 +24,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
 
       - uses: actions/setup-node@v4
         with:
@@ -35,11 +39,19 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           AI_REVIEW_MODE: ${{ vars.AI_REVIEW_MODE }}
           AI_REVIEW_PRIMARY: ${{ vars.AI_REVIEW_PRIMARY }}
+          AI_REVIEW_MAX_DIFF_CHARS: ${{ vars.AI_REVIEW_MAX_DIFF_CHARS }}
+          AI_REVIEW_MAX_FILE_CHARS: ${{ vars.AI_REVIEW_MAX_FILE_CHARS }}
+          AI_REVIEW_MAX_OUTPUT_TOKENS: ${{ vars.AI_REVIEW_MAX_OUTPUT_TOKENS }}
+          AI_REVIEW_TIMEOUT_MS: ${{ vars.AI_REVIEW_TIMEOUT_MS }}
           DEEPSEEK_MODEL: ${{ vars.DEEPSEEK_MODEL }}
           DEEPSEEK_BASE_URL: ${{ vars.DEEPSEEK_BASE_URL }}
           DEEPSEEK_REASONING_EFFORT: ${{ vars.DEEPSEEK_REASONING_EFFORT }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
           GEMINI_BASE_URL: ${{ vars.GEMINI_BASE_URL }}
           GEMINI_THINKING_LEVEL: ${{ vars.GEMINI_THINKING_LEVEL }}
-          AI_REVIEW_MAX_OUTPUT_TOKENS: ${{ vars.AI_REVIEW_MAX_OUTPUT_TOKENS }}
-        run: node scripts/ai-review/index.js
+        run: |
+          if [ ! -f base/scripts/ai-review/index.js ]; then
+            echo "base 分支尚未包含 scripts/ai-review/index.js（首次引入 PR 合并进 main 后自动生效）。"
+            exit 0
+          fi
+          node base/scripts/ai-review/index.js

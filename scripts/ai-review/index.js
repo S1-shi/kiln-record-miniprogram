@@ -6,9 +6,10 @@
  *
  * 工作流：
  * 1. 从 GitHub Actions 事件读取 PR 上下文；未配置任何模型密钥时优雅跳过。
- * 2. 拉取 PR 变更文件并过滤/去重/截断 diff。
+ * 2. 翻页拉取 PR 变更文件（支持 Link 翻页与上限显式标记）并过滤/去重/截断 diff。
  * 3. 调用已配置的模型（支持 DeepSeek / Gemini，单模型或双模型并行/降级）。
- * 4. 通过隐藏标记原地更新或新建同一条 PR 评论，避免多次 push 刷屏。
+ * 4. 仅原地更新 github-actions[bot] 自己发布的带标记评论，避免被他人评论劫持；
+ *    若 PATCH 返回 403/404 则自动降级为新建评论，保证审查结果不丢失。
  */
 
 const { readFileSync } = require("node:fs");
@@ -17,6 +18,8 @@ const { prepareDiffContext } = require("./diff");
 const { COMMENT_MARKER, SYSTEM_PROMPT, buildUserPrompt, renderReviewComment } = require("./prompt");
 
 const GITHUB_API_BASE = "https://api.github.com";
+const BOT_COMMENT_AUTHOR = "github-actions[bot]";
+const DEFAULT_MAX_FILE_PAGES = 10;
 
 async function githubRequest(pathname, { token, method = "GET", body, fetchImpl = fetch }) {
   const response = await fetchImpl(`${GITHUB_API_BASE}${pathname}`, {
@@ -33,58 +36,107 @@ async function githubRequest(pathname, { token, method = "GET", body, fetchImpl 
 
   if (!response.ok) {
     const text = await response.text().catch(() => "");
-    throw new Error(`GitHub API ${method} ${pathname} 失败 (${response.status}): ${text.slice(0, 200)}`);
+    const error = new Error(
+      `GitHub API ${method} ${pathname} 失败 (${response.status}): ${text.slice(0, 200)}`
+    );
+    error.status = response.status;
+    throw error;
   }
-  return response.json();
+
+  const data = await response.json();
+  const linkHeader = typeof response.headers?.get === "function" ? response.headers.get("link") || "" : "";
+  return { data, linkHeader };
 }
 
-async function listPullRequestFiles({ owner, repo, prNumber, token, fetchImpl = fetch }) {
-  const all = [];
-  for (let page = 1; page <= 3; page++) {
-    const batch = await githubRequest(
+function hasNextPageLink(linkHeader) {
+  return typeof linkHeader === "string" && /rel="next"/i.test(linkHeader);
+}
+
+async function listPullRequestFiles({
+  owner,
+  repo,
+  prNumber,
+  token,
+  maxPages = DEFAULT_MAX_FILE_PAGES,
+  fetchImpl = fetch,
+}) {
+  const files = [];
+  let capped = false;
+
+  for (let page = 1; page <= maxPages; page++) {
+    const { data: batch, linkHeader } = await githubRequest(
       `/repos/${owner}/${repo}/pulls/${prNumber}/files?per_page=100&page=${page}`,
       { token, fetchImpl }
     );
     if (!Array.isArray(batch) || batch.length === 0) break;
-    all.push(...batch);
-    if (batch.length < 100) break;
+    files.push(...batch);
+
+    const hasMore = hasNextPageLink(linkHeader) || batch.length === 100;
+    if (!hasMore) break;
+    if (page === maxPages) {
+      capped = true;
+    }
   }
-  return all;
+
+  return { files, capped };
 }
 
-async function upsertReviewComment({ owner, repo, prNumber, body, token, fetchImpl = fetch }) {
+function isOwnReviewComment(comment, expectedAuthor = BOT_COMMENT_AUTHOR) {
+  if (!comment || typeof comment.body !== "string") return false;
+  if (!comment.body.includes(COMMENT_MARKER)) return false;
+  return comment.user?.login === expectedAuthor;
+}
+
+async function upsertReviewComment({
+  owner,
+  repo,
+  prNumber,
+  body,
+  token,
+  expectedAuthor = BOT_COMMENT_AUTHOR,
+  fetchImpl = fetch,
+}) {
   let existingId = null;
-  for (let page = 1; page <= 5; page++) {
-    const comments = await githubRequest(
+
+  for (let page = 1; page <= 10; page++) {
+    const { data: comments, linkHeader } = await githubRequest(
       `/repos/${owner}/${repo}/issues/${prNumber}/comments?per_page=100&page=${page}`,
       { token, fetchImpl }
     );
     if (!Array.isArray(comments) || comments.length === 0) break;
-    const match = comments.find(
-      (comment) => typeof comment?.body === "string" && comment.body.includes(COMMENT_MARKER)
-    );
+    const match = comments.find((comment) => isOwnReviewComment(comment, expectedAuthor));
     if (match) {
       existingId = match.id;
       break;
     }
-    if (comments.length < 100) break;
+    if (!hasNextPageLink(linkHeader) && comments.length < 100) break;
   }
 
   if (existingId) {
-    return githubRequest(`/repos/${owner}/${repo}/issues/comments/${existingId}`, {
-      token,
-      method: "PATCH",
-      body: { body },
-      fetchImpl,
-    });
+    try {
+      const { data } = await githubRequest(`/repos/${owner}/${repo}/issues/comments/${existingId}`, {
+        token,
+        method: "PATCH",
+        body: { body },
+        fetchImpl,
+      });
+      return data;
+    } catch (err) {
+      if (err && (err.status === 403 || err.status === 404)) {
+        // 旧评论被删或权限变更时降级为新建，保证审查结果不丢失
+      } else {
+        throw err;
+      }
+    }
   }
 
-  return githubRequest(`/repos/${owner}/${repo}/issues/${prNumber}/comments`, {
+  const { data } = await githubRequest(`/repos/${owner}/${repo}/issues/${prNumber}/comments`, {
     token,
     method: "POST",
     body: { body },
     fetchImpl,
   });
+  return data;
 }
 
 async function runReviewPipeline({ event, env = process.env, fetchImpl = fetch, logger = console }) {
@@ -108,11 +160,12 @@ async function runReviewPipeline({ event, env = process.env, fetchImpl = fetch, 
 
   const [owner, repo] = repoFullName.split("/");
   const prNumber = pr.number;
-  const files = await listPullRequestFiles({ owner, repo, prNumber, token, fetchImpl });
+  const { files, capped } = await listPullRequestFiles({ owner, repo, prNumber, token, fetchImpl });
 
   const diffContext = prepareDiffContext(files, {
     maxDiffChars: Number(env.AI_REVIEW_MAX_DIFF_CHARS) || undefined,
     maxFileChars: Number(env.AI_REVIEW_MAX_FILE_CHARS) || undefined,
+    filesCapped: capped,
   });
 
   let mode = (env.AI_REVIEW_MODE || "parallel").trim().toLowerCase();
@@ -171,6 +224,9 @@ if (require.main === module) {
 }
 
 module.exports = {
+  BOT_COMMENT_AUTHOR,
+  DEFAULT_MAX_FILE_PAGES,
+  isOwnReviewComment,
   listPullRequestFiles,
   upsertReviewComment,
   runReviewPipeline,
