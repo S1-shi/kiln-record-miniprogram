@@ -254,5 +254,16 @@ module.exports = async function verifyFeatures() {
     const batch=(await local.queryBook({kind:"trace",bizDate})).find(r=>r._id==="run_f1_nh");
     assert(batch.events.includes("停炉"));
   }
+  {
+    const db=require("../miniprogram/core/storage/seedData").createSeedDatabase(bizDate);
+    const {normalizeBizDateTime}=require("../shared/date");
+    for (const row of [...db.outputs,...db.temperatures,...db.events].filter(r=>r.runId)) {
+      const run=db.runs.find(r=>r._id===row.runId);
+      const time=normalizeBizDateTime(bizDate,row.recordedAt||row.measuredAt||row.eventTime);
+      assert(time>=run.startTime && (!run.endTime || time<=run.endTime),row._id+" 位于批次范围外");
+      assert.equal(row.productCode,run.productCode);
+      if (row.shift) assert.equal(rules.shiftAt(time),row.shift);
+    }
+  }
   console.log("[PASS] 扩展业务规则及操作回归");
 };

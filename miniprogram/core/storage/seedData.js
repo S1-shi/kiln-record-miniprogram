@@ -38,7 +38,7 @@ function createSeedDatabase(bizDate) {
     { _id: "run_f3_106", furnaceCode: "F3", productCode: "H-106", startDate: dMinus2, startTime: `${dMinus2} 08:00:00`, endDate: bizDate, endTime: `${bizDate} 17:30:00`, status: "finished", initialWeightKg: 22820 },
     { _id: "run_f3_1002", furnaceCode: "F3", productCode: "H-1002", startDate: bizDate, startTime: `${bizDate} 18:20:00`, endDate: "", endTime: "", status: "active", initialWeightKg: 0 },
     { _id: "run_f4_2466", furnaceCode: "F4", productCode: "H-2466", startDate: dMinus2, startTime: `${dMinus2} 08:00:00`, endDate: bizDate, endTime: `${bizDate} 11:30:00`, status: "finished", initialWeightKg: 12655 },
-    { _id: "run_f4_301", furnaceCode: "F4", productCode: "H-301", startDate: bizDate, startTime: `${bizDate} 12:00:00`, endDate: bizDate, endTime: `${bizDate} 22:00:00`, status: "finished", initialWeightKg: 0 },
+    { _id: "run_f4_301", furnaceCode: "F4", productCode: "H-301", startDate: bizDate, startTime: `${bizDate} 12:00:00`, endDate: bizDate, endTime: composeBizDateTime(bizDate, "01:20"), status: "finished", initialWeightKg: 0 },
     { _id: "run_f4_310", furnaceCode: "F4", productCode: "H-310", startDate: bizDate, startTime: composeBizDateTime(bizDate, "01:20"), endDate: "", endTime: "", status: "active", initialWeightKg: 0 },
   ];
 
@@ -87,7 +87,7 @@ function createSeedDatabase(bizDate) {
     { _id: "evt_2", bizDate, shift: "night", furnaceCode: "F1", furnaceName: "1号炉", runId: "run_f1_nh", productCode: "奶黄", eventType: "扒炉", eventTime: `${bizDate} 07:20:00`, detail: "7:20扒炉" },
     { _id: "evt_3", bizDate, shift: "day", furnaceCode: "F3", furnaceName: "3号炉", runId: "run_f3_106", productCode: "H-106", eventType: "转料", eventTime: `${bizDate} 14:20:00`, detail: "7:40加完106，转1002，14:20加料，14:40开火，18:20出料" },
     { _id: "evt_4", bizDate, shift: "night", furnaceCode: "F3", furnaceName: "3号炉", runId: "run_f3_1002", productCode: "H-1002", eventType: "换设备", eventTime: `${bizDate} 04:10:00`, detail: "4:10-4:40换加料机（3换6）" },
-    { _id: "evt_5", bizDate, shift: "day", furnaceCode: "F4", furnaceName: "4号炉", runId: "run_f4_301", productCode: "H-301", eventType: "转料", eventTime: `${bizDate} 08:10:00`, detail: "8:10加料，8:37开火，12:00出料301" },
+    { _id: "evt_5", bizDate, shift: "day", furnaceCode: "F4", furnaceName: "4号炉", runId: "run_f4_301", productCode: "H-301", eventType: "转料", eventTime: `${bizDate} 12:00:00`, detail: "8:10加料，8:37开火，12:00出料301" },
     { _id: "evt_6", bizDate, shift: "night", furnaceCode: "F4", furnaceName: "4号炉", runId: "run_f4_310", productCode: "H-310", eventType: "转料", eventTime: `${bizDate} 01:20:00`, detail: "22:00加完301，1:20加料310，1:50开火，4:10出料" },
   ];
 
@@ -95,8 +95,8 @@ function createSeedDatabase(bizDate) {
     { _id: "tmp_1", bizDate, furnaceCode: "F5", furnaceName: "5号炉", runId: "", productCode: "H-N-2", measuredAt: `${bizDate} 08:30:00`, actualTemp: 1059, furnaceTemp: 1048, avgFurnaceTemp: 1044, extraParam: "", statusTag: "正常", note: "" },
     { _id: "tmp_2", bizDate, furnaceCode: "F5", furnaceName: "5号炉", runId: "", productCode: "H-N-2", measuredAt: `${bizDate} 11:10:00`, actualTemp: 1064, furnaceTemp: 1058, avgFurnaceTemp: 1051, extraParam: "", statusTag: "正常", note: "" },
     { _id: "tmp_3", bizDate, furnaceCode: "F5", furnaceName: "5号炉", runId: "", productCode: "H-N-2", measuredAt: `${bizDate} 16:00:00`, actualTemp: 1034, furnaceTemp: 1046, avgFurnaceTemp: 1026, extraParam: "", statusTag: "转料", note: "转料H-928" },
-    { _id: "tmp_4", bizDate, furnaceCode: "F3", furnaceName: "3号炉", runId: "run_f3_1002", productCode: "H-1002", measuredAt: `${bizDate} 15:30:00`, actualTemp: 1081, furnaceTemp: 1035, avgFurnaceTemp: 1096, extraParam: "", statusTag: "正常", note: "" },
-    { _id: "tmp_5", bizDate, furnaceCode: "F4", furnaceName: "4号炉", runId: "run_f4_310", productCode: "H-310", measuredAt: `${bizDate} 11:30:00`, actualTemp: 1089, furnaceTemp: 1091, avgFurnaceTemp: 1031, extraParam: "", statusTag: "堵", note: "8:30出现堵料，11:30恢复正常" },
+    { _id: "tmp_4", bizDate, furnaceCode: "F3", furnaceName: "3号炉", runId: "run_f3_106", productCode: "H-106", measuredAt: `${bizDate} 15:30:00`, actualTemp: 1081, furnaceTemp: 1035, avgFurnaceTemp: 1096, extraParam: "", statusTag: "正常", note: "" },
+    { _id: "tmp_5", bizDate, furnaceCode: "F4", furnaceName: "4号炉", runId: "run_f4_2466", productCode: "H-2466", measuredAt: `${bizDate} 11:30:00`, actualTemp: 1089, furnaceTemp: 1091, avgFurnaceTemp: 1031, extraParam: "", statusTag: "堵", note: "8:30出现堵料，11:30恢复正常" },
   ];
 
   return { furnaces, products, staff, runs, outputs, temperatures, events, energies };
