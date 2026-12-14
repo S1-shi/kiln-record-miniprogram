@@ -14,5 +14,12 @@ module.exports = async function verifyFeatures() {
     assert.equal(rules.prepareOutputCreation(furnace, payload, ctx).buildDoc("r").shift, "mid");
     assert.equal(rules.prepareEventCreation(furnace,{ ...payload, eventType: "加料", timeStr: "07:59" }, ctx).shift, "night");
   }
+  {
+    for (const eventType of ["停炉","转料","开炉"]) {
+      assert.throws(() => rules.prepareEventCreation(furnace, { ...sample, eventType }, ctx), /看板/);
+    }
+    assert.equal(rules.prepareEventCreation(furnace, { ...sample, eventType:"停炉",bizDate:"2026-12-06" },ctx).historyOnly,true);
+    assert.equal(rules.buildSwitchPlan(furnace, {furnaceCode:"F1", actionType:"stop"}, ctx).buildEventDoc().stateChange,true);
+  }
   console.log("[PASS] 扩展业务规则及操作回归");
 };

@@ -148,6 +148,7 @@ function buildSwitchPlan(furnace, payload = {}, ctx = {}) {
         furnaceName: furnace.name,
         runId: "",
         productCode: oldProduct,
+        stateChange: true,
         eventType: "停炉",
         eventTime,
         detail: readText(payload.detail) || (oldProduct ? `结束 ${oldProduct} 生产并停炉` : "停炉"),
@@ -192,6 +193,7 @@ function buildSwitchPlan(furnace, payload = {}, ctx = {}) {
       furnaceName: furnace.name,
       runId,
       productCode: targetProduct,
+      stateChange: true,
       eventType: isSwitch ? "转料" : "开炉",
       eventTime,
       detail:
@@ -307,7 +309,10 @@ function prepareEventCreation(furnace, payload = {}, ctx = {}) {
   const bizDate = readBizDate(payload.bizDate, ctx.bizDate);
   const eventTime = recordTime(bizDate, payload, "eventTime", ctx);
   const backfill = isBackfill(furnace, bizDate, eventTime, ctx);
+  const historyOnly = ["停炉", "开炉", "转料"].includes(eventType);
+  if (historyOnly && !backfill) throw new BusinessError("请从看板调整炉况，以同步批次");
   return {
+    historyOnly,
     bizDate,
     shift: shiftAt(eventTime, payload.shift),
     furnaceCode: payload.furnaceCode,

@@ -54,7 +54,7 @@ function displayRecord(record, timeField, actor) {
   return {
     ...item,
     [timeField]: normalizeBizDateTime(item.bizDate, item[timeField]),
-    canDelete: actor.role === "admin" || Boolean(actor.canWrite && actor.openId && operatorOpenId === actor.openId),
+    canDelete: !record.stateChange && (actor.role === "admin" || Boolean(actor.canWrite && actor.openId && operatorOpenId === actor.openId)),
   };
 }
 

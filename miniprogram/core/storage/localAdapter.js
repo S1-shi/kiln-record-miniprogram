@@ -232,6 +232,7 @@ module.exports = {
     return mutate("deleteRecord", { clientRequestId }, (db, ctx) => {
       const row = db[COLLECTION_KEY_MAP[collection]].find((item) => item._id === id);
       if (!row) throw new BusinessError("未找到该记录");
+      if (row.stateChange) throw new BusinessError("炉况变更不可单独撤销");
       if (!row.deleted) Object.assign(row, { deleted: true, deletedAt: ctx.nowStr, revision: (row.revision || 0) + 1 });
       return { deleted: true, id };
     });
