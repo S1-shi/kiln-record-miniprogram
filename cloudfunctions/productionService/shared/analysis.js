@@ -20,8 +20,17 @@ async function analyze(store,p,actor,ctx) {
     const rows=outputs.filter(r=>r.bizDate===date);
     days.push({date,kg:round(rows.reduce((sum,r)=>sum+Number(r.weightKg),0)),count:rows.length});
   }
+  const groups=new Map();
+  for (const day of days) {
+    const monday=shiftDate(day.date,-((new Date(day.date+"T00:00:00Z").getUTCDay()+6)%7));
+    const key=p.period==="周" ? monday : p.period==="月" ? day.date.slice(0,7) : day.date;
+    groups.set(key,round((groups.get(key)||0)+day.kg));
+  }
+  const max=Math.max(1,...groups.values());
+  const trend=[...groups].map(([date,kg],i,items)=>({date,kg,width:round(100*kg/max),
+    delta:i ? round(kg-items[i-1][1]) : null}));
   const total=round(days.reduce((sum,r)=>sum+r.kg,0));
-  return [{start,end,total,count:outputs.length,options,days}];
+  return [{start,end,total,count:outputs.length,options,days,trend}];
 }
 
 module.exports={analyze};

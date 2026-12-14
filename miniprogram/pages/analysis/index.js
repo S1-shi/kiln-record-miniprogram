@@ -3,7 +3,7 @@ const { todayEast8BizDate }=require("../../shared/date");
 const ui=require("../../utils/ui");
 
 Page({
-  data:{filters:{},result:null,error:"",loading:false},
+  data:{periods:["日","周","月"],filters:{},result:null,error:"",loading:false},
   onLoad({date}) {
     this.month(date || todayEast8BizDate());
   },
@@ -21,6 +21,10 @@ Page({
   select(e) {
     const option=this.data.result.options[e.currentTarget.dataset.i];
     this.setData({filters:{...this.data.filters,[option.key]:option.values[e.detail.value]}});
+    return this.refresh();
+  },
+  period(e) {
+    this.setData({filters:{...this.data.filters,period:this.data.periods[e.detail.value]}});
     return this.refresh();
   },
   clear() { this.setData({filters:{}}); return this.refresh(); },

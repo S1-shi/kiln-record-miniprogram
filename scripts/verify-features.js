@@ -138,5 +138,10 @@ module.exports = async function verifyFeatures() {
     assert.equal(r.total,724+707+746+719+734+726);
     assert(r.options[0].values.includes("F4"));
   }
+  {
+    const [r]=await local.queryBook({kind:"analysis",start:"2026-12-01",end:bizDate,period:"周"});
+    assert.equal(r.trend.length,2);
+    assert.equal(r.trend[1].delta,r.total);
+  }
   console.log("[PASS] 扩展业务规则及操作回归");
 };

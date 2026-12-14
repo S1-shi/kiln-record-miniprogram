@@ -23,10 +23,14 @@
       <view class="muted">{{result.count}} 笔记录 · 含 {{result.days.length}} 个生产日</view>
     </view>
     <view class="card">
-      <view class="section-title">每日产量</view>
-      <view class="line num" wx:for="{{result.days}}" wx:key="date">
-        <text>{{item.date}}</text><text>{{item.kg}} kg</text>
-      </view>
+      <picker range="{{periods}}" bindchange="period"><view class="picker-box">产量趋势 · 按{{filters.period || '日'}} ▾</view></picker>
+      <view class="muted">仅统计所选范围，周一为周首。差值与上一段比较，首尾可能不足整周或整月。</view>
+      <block wx:for="{{result.trend}}" wx:key="date">
+        <view class="line num"><text>{{item.date}}</text><text>{{item.kg}} kg</text>
+          <text>{{item.delta === null ? '—' : (item.delta > 0 ? '+' : '') + item.delta}}</text>
+        </view>
+        <view class="bar" style="width:{{item.width}}%"></view>
+      </block>
     </view>
   </block>
 </view>
