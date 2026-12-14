@@ -16,6 +16,12 @@ function inventoryBook(name,out) {
 }
 
 const books = {
+  trace:{
+    name:"批次追溯",dated:true,hint:"展示所选生产日涉及的批次全周期记录。累计包含期初产量。",
+    view:r=>({title:[r.furnaceCode,r.productCode,r.weight+" kg"].join(" · "),
+      detail:[r._id,r.start+" 至 "+(r.end||"在产"),"班组长 "+(r.people||"—"),"温度 "+(r.temps||"—"),
+        "工艺 "+(r.events||"—"),"质检 "+(r.checks||"—")].join("\n")}),
+  },
   service:{
     name:"维修与保养",hint:"同炉号、同设备以最近一次登记的下次保养日提醒。",
     view:r=>({title:[r.furnaceCode,r.device,r.action].join(" · "),detail:[r.createdAt,r.note,"下次保养 "+r.due].join("\n")}),

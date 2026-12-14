@@ -92,6 +92,22 @@ function inventory(kind,out) {
 }
 
 const readers = {
+  async trace(store,p,actor,ctx) {
+    const date=readBizDate(p.bizDate,ctx.bizDate);
+    const runs=(await store.list(C.RUNS,{})).filter(r=>r.startDate<=date && (!r.endDate || r.endDate>=date));
+    const result=[];
+    for (const run of runs) {
+      const [outputs,temps,events,checks]=await Promise.all([C.OUTPUTS,C.TEMPERATURES,C.EVENTS,C.WORK].map(async col=>
+        (await store.list(col,{runId:run._id})).filter(r=>!r.deleted)));
+      result.push({_id:run._id,furnaceCode:run.furnaceCode,productCode:run.productCode,start:run.startTime,end:run.endTime,
+        weight:round(outputs.reduce((sum,r)=>sum+r.weightKg,Number(run.initialWeightKg||0))),
+        people:[...new Set(outputs.map(r=>r.leaderName).filter(Boolean))].join("、"),
+        temps:temps.map(t=>t.measuredAt+" "+(t.actualTemp ?? t.furnaceTemp ?? t.avgFurnaceTemp)+"℃").sort().join("\n"),
+        events:events.map(e=>e.eventTime+" "+e.eventType+" "+(e.detail||"")).sort().join("\n"),
+        checks:checks.filter(c=>c.kind==="quality").map(c=>c.sample+" "+c.result+" "+(c.retest||c.note)).join("\n")});
+    }
+    return result;
+  },
   service:work("service"),
   issues:work("issue"),
   async quality(store) {

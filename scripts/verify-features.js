@@ -113,5 +113,10 @@ module.exports = async function verifyFeatures() {
     await local.operate(p);
     assert.equal((await local.queryBook({kind:"service"}))[0].due,bizDate);
   }
+  {
+    const rows=await local.queryBook({kind:"trace",bizDate});
+    const batch=rows.find(r=>r._id==="run_f1_nh");
+    assert(batch.weight>0 && batch.checks.includes("S1") && batch.people && batch.events);
+  }
   console.log("[PASS] 扩展业务规则及操作回归");
 };

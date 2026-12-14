@@ -1,6 +1,7 @@
 <view class="page-container">
   <view class="card" wx:if="{{access.role}}">
     <view class="section-title">生产管理</view>
+    <navigator class="btn btn-secondary" wx:if="{{access.role}}" url="/pages/book/index?kind=trace">批次追溯</navigator>
     <navigator class="btn btn-secondary" wx:if="{{access.role}}" url="/pages/book/index?kind=service">设备维修与保养</navigator>
     <navigator class="btn btn-secondary" wx:if="{{access.role}}" url="/pages/book/index?kind=issues">异常上报与处理</navigator>
     <navigator class="btn btn-secondary" wx:if="{{access.role}}" url="/pages/book/index?kind=quality">质检与复检</navigator>
