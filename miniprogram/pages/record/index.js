@@ -9,6 +9,7 @@ const EMPTY_HINTS = { recentOutputs: [], recentOutputSum: 0, currentShiftGas: ""
 
 Page({
   data: {
+    pending: [],
     pluginTabs: [],
     activePluginId: "output",
     activePlugin: {},
@@ -42,6 +43,30 @@ Page({
     this.syncClock();
   },
 
+  showPending() {
+    const pending=this.owner ? dataService.queued(this.owner).map(({action,body,conflict})=>({
+      id:body.clientRequestId,conflict,title:[body.bizDate,body.timeStr,body.furnaceCode,body.productCode,
+        ({addOutputRecord:"称重",addTempRecord:"测温",addProcessEvent:"工艺",saveEnergyRecord:"燃气"})[action]].join(" "),
+      detail:[body.shift,body.weightKg,body.actualTemp,body.furnaceTemp,body.avgFurnaceTemp,body.gasM3,
+        body.meterStart,body.meterEnd,body.eventType,body.detail,body.note].filter(x=>x!=null).join(" "),
+    })) : [];
+    this.setData({pending});
+  },
+  retry() {
+    return ui.withSubmission(this,async()=>{
+      try {
+        await dataService.retry(this.owner);
+        await this.loadContext();
+        this.showPending();
+        ui.toast(this.data.pending.length ? "仍有待处理记录" : "同步完成");
+      } catch(e) { this.showPending(); ui.toast(e.message); }
+    });
+  },
+  async discard(e) {
+    if (this._submitting || !await ui.confirm("移除待同步记录","确认已核对云端或另行补录？移除后本机无法恢复。")) return;
+    dataService.discard(this.owner,e.currentTarget.dataset.id);
+    this.showPending();
+  },
   async onShow() {
     this.syncClock();
     this.syncPlugins();
@@ -125,6 +150,8 @@ Page({
     try {
       const master = await dataService.getRecordContext(bizDate);
       if (seq !== this._loadSeq || bizDate !== this.data.bizDate) return;
+      this.owner=master.openId;
+      this.showPending();
       registry.applyCloudOverrides(master.pluginOverrides);
       this.syncPlugins();
       const furnaces = master.furnaces || [];
@@ -155,7 +182,8 @@ Page({
     } catch (err) {
       if (seq !== this._loadSeq || bizDate !== this.data.bizDate) return;
       if (err.code === "ACCESS_PENDING" || dataService.getModeInfo().mode === "blocked") {
-        this.setData({ accessMessage: err.message, canWrite: false });
+        this.owner="";
+        this.setData({ accessMessage: err.message, canWrite: false,pending:[] });
       }
       ui.toast(err.message || "加载基础配置失败");
     }
@@ -291,11 +319,21 @@ Page({
       fullPayload.timeStr = plugin.needsShift ? this.data.defaultTime : this.data.defaultTempTime;
     }
     if (!manualTime && !fullPayload.timeStr) fullPayload.expectedClockShift = this._clock.shift;
+    if (this.owner) {
+      fullPayload.offlineOwner=this.owner;
+      if (plugin.needsFurnace && !fullPayload.timeStr) fullPayload.timeStr=nowEast8Str().slice(11);
+    }
     if (plugin.needsFurnace) fullPayload.expectedStateVersion = furnace?.stateVersion || 0;
 
     return ui.withSubmission(this, async () => {
       try {
         const result = await ui.withLoading("正在保存...", () => plugin.submit(fullPayload));
+        if (result?.queued) {
+          this.showPending();
+          this.setData({formResetToken:this.data.formResetToken+1});
+          ui.toast("已存本机，联网后请同步");
+          return;
+        }
         if (pluginId === "output" && result?.runId === "") ui.toast("已计入日报，未匹配到批次");
         else ui.success("已保存");
         this._productEdited = false;

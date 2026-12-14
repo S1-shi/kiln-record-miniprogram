@@ -18,6 +18,7 @@ function sortedJson(value) {
 
 // 操作结果与业务数据同事务提交，响应超时后仍能用同一请求 ID 安全重试。
 async function runMutation(action, payload, actor, apply) {
+  if (payload.offlineOwner && payload.offlineOwner!==actor.openId) throw new BusinessError("待同步记录账号已变化","FORBIDDEN");
   const token = payload.clientRequestId;
   if (token !== undefined && (typeof token !== "string" || !/^[\w-]{1,80}$/.test(token))) {
     throw new BusinessError("无效的请求编号");

@@ -90,7 +90,7 @@ async function getRecordHints(payload, actor) {
 
 async function getRecordContext(payload, actor) {
   const [master, hints] = await Promise.all([getMasterData(), getRecordHints(payload, actor)]);
-  return { ...master, hints, canWrite: actor.canWrite };
+  return { ...master, hints, canWrite: actor.canWrite, openId:actor.openId };
 }
 
 async function exportDailyCsv(payload, actor) {

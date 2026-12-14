@@ -177,5 +177,24 @@ module.exports = async function verifyFeatures() {
     assert(file.includes(Buffer.from("测温")));
     assert(Buffer.from(x.workbook({测试:[["=1+1<&"]]})).includes(Buffer.from("=1+1&lt;&amp;")));
   }
+  {
+    const q=require("../miniprogram/core/outbox");
+    const body={clientRequestId:"same",offlineOwner:"a",weightKg:1};
+    q.save("e","addOutputRecord",body);
+    q.save("e","addOutputRecord",body);
+    assert.equal(q.list("e","a").length,1);
+    assert.equal(q.list("e","b").length+q.list("z","a").length,0);
+    const adapter={getAccess:async()=>({openId:"b",canWrite:true})};
+    await assert.rejects(()=>q.flush("e","a",adapter),/账号/);
+    adapter.getAccess=async()=>({openId:"a",canWrite:true});
+    adapter.addOutputRecord=async()=>{throw Object.assign(new Error("版本变化"),{code:"STALE_FURNACE"});};
+    await q.flush("e","a",adapter);
+    assert.equal(q.list("e","a")[0].conflict,"版本变化");
+    q.remove("e","a","same");
+    q.save("e","addOutputRecord",body);
+    adapter.addOutputRecord=async p=>assert.deepEqual(p,body);
+    await q.flush("e","a",adapter);
+    assert.deepEqual(q.list("e","a"),[]);
+  }
   console.log("[PASS] 扩展业务规则及操作回归");
 };
