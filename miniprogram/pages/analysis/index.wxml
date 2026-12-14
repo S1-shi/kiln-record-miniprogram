@@ -1,0 +1,32 @@
+<view class="page-container">
+  <view class="card">
+    <picker mode="date" fields="month" end="{{today}}" value="{{start}}" bindchange="changeMonth">
+      <view class="picker-box">选择月份 ▾</view>
+    </picker>
+    <view class="line">
+      <picker mode="date" data-key="start" value="{{start}}" end="{{today}}" bindchange="date"><view class="picker-box">{{start}} ▾</view></picker>
+      至
+      <picker mode="date" data-key="end" value="{{end}}" end="{{today}}" bindchange="date"><view class="picker-box">{{end}} ▾</view></picker>
+    </view>
+    <view wx:if="{{result}}" class="choices">
+      <picker wx:for="{{result.options}}" wx:key="key" data-i="{{index}}" range="{{item.labels}}" bindchange="select">
+        <view class="picker-box">{{item.label}} ▾</view>
+      </picker>
+    </view>
+    <button class="btn btn-secondary" bindtap="clear" disabled="{{loading}}">清除筛选并刷新</button>
+  </view>
+  <view wx:if="{{error || loading}}" class="card">{{error || '正在计算…'}}</view>
+  <block wx:if="{{result}}">
+    <view class="card">
+      <view class="muted">称重产量 · kg</view>
+      <view class="total num">{{result.total}}</view>
+      <view class="muted">{{result.count}} 笔记录 · 含 {{result.days.length}} 个生产日</view>
+    </view>
+    <view class="card">
+      <view class="section-title">每日产量</view>
+      <view class="line num" wx:for="{{result.days}}" wx:key="date">
+        <text>{{item.date}}</text><text>{{item.kg}} kg</text>
+      </view>
+    </view>
+  </block>
+</view>

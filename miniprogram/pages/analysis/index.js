@@ -1,0 +1,38 @@
+const service=require("../../core/dataService");
+const { todayEast8BizDate }=require("../../shared/date");
+const ui=require("../../utils/ui");
+
+Page({
+  data:{filters:{},result:null,error:"",loading:false},
+  onLoad({date}) {
+    this.month(date || todayEast8BizDate());
+  },
+  month(date) {
+    const today=todayEast8BizDate();
+    const last=new Date(Date.UTC(Number(date.slice(0,4)),Number(date.slice(5,7)),0)).toISOString().slice(0,10);
+    this.setData({start:date.slice(0,7)+"-01",end:last<today?last:today,today});
+    return this.refresh();
+  },
+  changeMonth(e) { return this.month(e.detail.value); },
+  date(e) {
+    this.setData({[e.currentTarget.dataset.key]:e.detail.value});
+    return this.refresh();
+  },
+  select(e) {
+    const option=this.data.result.options[e.currentTarget.dataset.i];
+    this.setData({filters:{...this.data.filters,[option.key]:option.values[e.detail.value]}});
+    return this.refresh();
+  },
+  clear() { this.setData({filters:{}}); return this.refresh(); },
+  async refresh() {
+    const seq=this.seq=(this.seq||0)+1;
+    const {start,end,filters}=this.data;
+    this.setData({loading:true,result:null,error:""});
+    try {
+      const [result]=await service.queryBook({kind:"analysis",start,end,...filters});
+      if (seq===this.seq) this.setData({result,loading:false});
+    } catch(e) {
+      if (seq===this.seq) this.setData({loading:false,error:e.message});
+    }
+  },
+});

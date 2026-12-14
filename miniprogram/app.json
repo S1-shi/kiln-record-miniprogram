@@ -4,6 +4,7 @@
     "pages/record/index",
     "pages/report/index",
     "pages/settings/index",
+    "pages/analysis/index",
     "pages/book/index"
   ],
   "window": {

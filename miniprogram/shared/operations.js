@@ -92,6 +92,7 @@ function inventory(kind,out) {
 }
 
 const readers = {
+  analysis:require("./analysis").analyze,
   async tasks(store,p,actor,ctx) {
     const date=ctx.bizDate;
     const [gaps,handovers,issues,services,plans,checks]=await Promise.all([

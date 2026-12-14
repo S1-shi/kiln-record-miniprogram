@@ -127,5 +127,16 @@ module.exports = async function verifyFeatures() {
     const tasks=await local.queryBook({kind:"tasks"});
     assert(tasks.some(r=>r.to==="service") && !tasks.some(r=>r.to==="issues"));
   }
+  {
+    const [report]=await local.queryBook({kind:"analysis",start:"2026-12-01",end:bizDate});
+    assert.equal(report.days.length,7);
+    assert.equal(report.total,(await local.getDailyReport(bizDate)).grandTotalWeightKg);
+    await assert.rejects(()=>local.queryBook({kind:"analysis",start:"2025-01-01",end:bizDate}),/范围/);
+  }
+  {
+    const [r]=await local.queryBook({kind:"analysis",start:bizDate,end:bizDate,furnaceCode:"F1",productCode:"奶黄",shift:"mid"});
+    assert.equal(r.total,724+707+746+719+734+726);
+    assert(r.options[0].values.includes("F4"));
+  }
   console.log("[PASS] 扩展业务规则及操作回归");
 };
