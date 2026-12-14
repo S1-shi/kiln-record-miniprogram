@@ -40,5 +40,12 @@
         <view class="bar" style="width:{{item.width}}%"></view>
       </block>
     </view>
+    <view class="card" wx:if="{{result.utilization.length}}">
+      <view class="section-title">窑炉利用率</view>
+      <view class="muted">按批次起止计算至当前，未覆盖时段计为停机估算。历史缺失会低估运行时间。</view>
+      <view wx:for="{{result.utilization}}" wx:key="code" class="line num">
+        <text>{{item.code}} · {{item.percent}}%</text><text>运行 {{item.hours}} h\n停机 {{item.stopped}} h</text><text>转料 {{item.switches}} 次</text>
+      </view>
+    </view>
   </block>
 </view>

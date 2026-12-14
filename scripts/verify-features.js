@@ -150,5 +150,12 @@ module.exports = async function verifyFeatures() {
     assert.equal(r.energy.cost,calc.roundNumber(r.energy.gas*3.5));
     assert.equal((await local.queryBook({...p,furnaceCode:"F1"}))[0].energy,null);
   }
+  {
+    const [r]=await local.queryBook({kind:"analysis",start:bizDate,end:bizDate});
+    const row=r.utilization.find(f=>f.code==="F1");
+    assert.equal(row.hours,2.5);
+    assert.equal(row.percent,100);
+    assert.equal(row.stopped,0);
+  }
   console.log("[PASS] 扩展业务规则及操作回归");
 };

@@ -44,6 +44,28 @@ async function analyze(store,p,actor,ctx) {
     energy={gas:round(gas),missing,intensity:!missing && kg ? round(gas*1000/kg) : null,
       cost:p.price!==undefined && p.price!=="" ? round(gas*Number(prices)) : null};
   }
+  const utilization=[];
+  if (!p.productCode && !p.leaderName && !p.shift) {
+    const {normalizeBizDateTime}=require("./date");
+    const time=value=>Date.parse(value.replace(" ","T")+"+08:00");
+    const from=time(start+" 08:00:00"), to=Math.min(ctx.nowMs,time(shiftDate(end,1)+" 08:00:00"));
+    const [furnaces,runs,events]=await Promise.all([store.list(C.FURNACES,{}),store.list(C.RUNS,{}),store.range(C.EVENTS,start,end)]);
+    for (const f of furnaces.filter(f=>!p.furnaceCode || f.code===p.furnaceCode)) {
+      const spans=runs.filter(r=>r.furnaceCode===f.code && (r.endTime || r._id===f.currentRunId))
+        .map(r=>[time(normalizeBizDateTime(r.startDate,r.startTime) || r.startDate+" 08:00:00"),
+          r.endTime ? time(normalizeBizDateTime(r.endDate,r.endTime)) : to]).sort((a,b)=>a[0]-b[0]);
+      let cursor=from,ms=0;
+      for (const [a,b] of spans) {
+        if (!Number.isFinite(a+b)) continue;
+        ms+=Math.max(0,Math.min(to,b)-Math.max(cursor,a));
+        cursor=Math.max(cursor,b);
+      }
+      const switches=events.filter(r=>r.furnaceCode===f.code && !r.deleted && r.eventType==="转料" &&
+        time(normalizeBizDateTime(r.bizDate,r.eventTime))<=to).length;
+      utilization.push({code:f.code,hours:round(ms/3600000),stopped:round((to-from-ms)/3600000),
+        percent:to>from ? round(ms*100/(to-from)) : 0,switches});
+    }
+  }
   const groups=new Map();
   for (const day of days) {
     const monday=shiftDate(day.date,-((new Date(day.date+"T00:00:00Z").getUTCDay()+6)%7));
@@ -54,7 +76,7 @@ async function analyze(store,p,actor,ctx) {
   const trend=[...groups].map(([date,kg],i,items)=>({date,kg,width:round(100*kg/max),
     delta:i ? round(kg-items[i-1][1]) : null}));
   const total=round(days.reduce((sum,r)=>sum+r.kg,0));
-  return [{start,end,total,count:outputs.length,options,days,trend,energy}];
+  return [{start,end,total,count:outputs.length,options,days,trend,energy,utilization}];
 }
 
 module.exports={analyze};
