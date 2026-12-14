@@ -16,7 +16,7 @@ const {
 const { createSeedDatabase } = require("./seedData");
 
 const STORAGE_KEY = "kiln_tracker_local_db_v1";
-const DEMO_ACTOR = { role: "admin", canManage: true, canWrite: true };
+const DEMO_ACTOR = { demo:true, role: "admin", canManage: true, canWrite: true };
 
 const COLLECTION_KEY_MAP = {
   [COLLECTIONS.OUTPUTS]: "outputs",

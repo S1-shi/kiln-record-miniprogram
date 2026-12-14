@@ -44,7 +44,44 @@ function stateEvent(r) {
   return !!r.stateChange || (!r.historyOnly && ["开炉","转料","停炉"].includes(r.eventType));
 }
 
+const { SHIFTS } = require("./constants");
+const { selectEnergyRecord } = require("./recordData");
+const { roundNumber: round } = require("./reportCalc");
+
+function work(kind) {
+  return store => store.list(C.WORK, { kind });
+}
+
+async function create(store, kind, p, ctx, fields, id) {
+  const data = { kind, bizDate:readBizDate(p.bizDate,ctx.bizDate), revision:1,
+    owner:ctx.operatorOpenId, createdAt:ctx.nowStr, createdAtMs:ctx.nowMs, ...fields };
+  if (!id) return store.add(C.WORK,data);
+  version(await store.get(C.WORK,id), {revision:0});
+  return store.put(C.WORK,id,data);
+}
+
+async function update(store, kind, p, ctx, apply) {
+  const old = await store.get(C.WORK,key(p.id));
+  check(old?.kind === kind, "记录不存在");
+  version(old,p);
+  ctx.before = { ...old };
+  const { _id, ...rest } = old;
+  return store.put(C.WORK,_id,{ ...rest,...apply(old),revision:p.revision+1,updatedAt:ctx.nowStr });
+}
+
 const readers = {
+  async handover(store,p,actor,ctx) {
+    const bizDate = readBizDate(p.bizDate,ctx.bizDate);
+    const [rows,outputs,gas] = await Promise.all([store.list(C.WORK,{kind:"handover",bizDate}),
+      store.list(C.OUTPUTS,{bizDate}),store.list(C.ENERGIES,{bizDate})]);
+    return SHIFTS.map(({code,name}) => {
+      const energy = selectEnergyRecord(gas.filter(r=>r.shift === code));
+      const row = rows.find(r=>r.shift === code);
+      return { ...row, shift:code, name, mine:!!row && row.owner === actor.openId,
+        gas:energy && !energy.deleted ? energy.gasM3 : "未录入",
+        weight:round(outputs.filter(r=>r.shift===code && !r.deleted).reduce((s,r)=>s+r.weightKg,0)) };
+    });
+  },
   async history(store, p, actor, ctx) {
     const bizDate = readBizDate(p.bizDate, ctx.bizDate);
     const results = await Promise.all(Object.keys(recordFields).map(async table => {
@@ -71,6 +108,20 @@ const readers = {
 };
 
 const commands = {
+  handover(store,p,actor,ctx) {
+    const date = readBizDate(p.bizDate);
+    check(date <= ctx.bizDate && SHIFTS.some(s=>s.code===p.shift),"请核对交班日期及班次");
+    return create(store,"handover",p,ctx,{shift:p.shift,note:text(p.note,200),status:"待接班"},
+      "shift_"+date+"_"+p.shift);
+  },
+  accept(store,p,actor,ctx) {
+    return update(store,"handover",p,ctx,old=>{
+      check(old.status==="待接班","已接班");
+      check(actor.demo || old.owner!==ctx.operatorOpenId,"交接双方须为不同账号");
+      return {status:"已接班",reply:text(p.note,200),receiver:ctx.operatorOpenId};
+    });
+  },
+
   async correct(store, p, actor, ctx) {
     check(typeof p.table === "string" && Object.prototype.hasOwnProperty.call(recordFields,p.table),"无效台账");
     const old = await store.get(p.table, key(p.id));

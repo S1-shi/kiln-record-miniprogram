@@ -51,5 +51,15 @@ module.exports = async function verifyFeatures() {
     await assert.rejects(()=>local.operate(edit),/变更/);
     await assert.rejects(()=>local.operate({...edit,table:"users"}),/台账/);
   }
+  {
+    const p={op:"handover",bizDate,shift:"day",note:"检查设备",revision:0};
+    const first=await local.operate(p);
+    assert.equal(first.status,"待接班");
+    await assert.rejects(()=>local.operate(p),/变更/);
+    const command={op:"accept",id:first._id,revision:1,note:"已核对"};
+    await assert.rejects(()=>require("../shared/operations").execute({get:()=>first},command,{role:"leader",canWrite:true},{...ctx,operatorOpenId:first.owner}),/不同/);
+    await local.operate(command);
+    assert((await local.queryBook({kind:"handover",bizDate})).some(r=>r.status==="已接班" && r.weight>0));
+  }
   console.log("[PASS] 扩展业务规则及操作回归");
 };

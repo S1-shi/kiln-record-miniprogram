@@ -3,6 +3,16 @@ function field(key, label, type, options, value) {
 }
 
 const books = {
+  handover: {
+    name:"电子交接班",dated:true,hint:"产量及气耗为实时汇总。交接签字后说明锁定，演示模式可模拟双方。",
+    view:r=>({title:r.name+" · "+(r.status || "待交班"),detail:[
+      r.weight+" kg  /  "+r.gas+" m³",r.note && "交班 "+r.createdAt+" "+r.note,
+      r.reply && "接班 "+r.updatedAt+" "+r.reply].filter(Boolean).join("\n")}),
+    actions:(r,a)=>!r ? [] : !r.status ? [{label:"交班",op:"handover",extra:{shift:r.shift},
+      fields:[field("note","设备检查、异常及待办说明")]}] :
+      r.status==="待接班" && (!r.mine || a.demo) ? [{label:"确认接班",op:"accept",
+        fields:[field("note","核对结果及接班说明","text",[],"")]}] : [],
+  },
   history: {
     name:"历史记录与纠错", dated:true, hint:"按生产日查询。搜索「本人」查看自己的记录。补录可在录入页选历史日期。",
     view: r => {
