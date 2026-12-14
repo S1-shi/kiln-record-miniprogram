@@ -13,7 +13,9 @@ const report = require("./handlers/report");
 const ACTION_HANDLERS = new Map([
   ["queryBook", ["read", operations.queryBook]],
   ["operate", ["write", operations.operate]],
-  ["getAccess", ["identity", (_, actor) => actor]],
+  ["getAccess", ["identity", (_, actor) => ({...actor,
+    noticeTemplate:actor.canManage || actor.role==="leader" ? require("./lib/reminders").template(process.env) : "",
+  })]],
   ["initCollections", ["admin", master.initCollections]],
   ["getMasterData", ["read", master.getMasterData]],
   ["manageMasterData", ["admin", master.manageMasterData]],

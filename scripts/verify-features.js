@@ -196,5 +196,20 @@ module.exports = async function verifyFeatures() {
     await q.flush("e","a",adapter);
     assert.deepEqual(q.list("e","a"),[]);
   }
+  {
+    const notices=require("../cloudfunctions/productionService/lib/reminders");
+    assert.equal(notices.template({}),"");
+    const env={KILN_NOTICE_ENABLED:"1",KILN_NOTICE_TEMPLATE:"test",KILN_NOTICE_FIELD:"thing1"};
+    assert.equal(notices.template(env),"test");
+    assert.equal(notices.template({...env,KILN_NOTICE_FIELD:"unknown"}),"");
+    const calls=[];
+    await notices.notify({_id:"d",kind:"issue",level:"紧急",createdAtMs:10},env,{
+      list:async()=>[{owner:"a"},{owner:"b"}],allowed:async id=>id==="a",
+      claim:async()=>true,send:async message=>calls.push(message),
+    });
+    assert.equal(calls.length,1);
+    assert.equal(calls[0].touser,"a");
+    assert(calls[0].data.thing1.value.includes("异常"));
+  }
   console.log("[PASS] 扩展业务规则及操作回归");
 };

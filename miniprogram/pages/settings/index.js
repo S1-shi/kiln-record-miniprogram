@@ -50,6 +50,22 @@ Page({
     }
   },
 
+  subscribe(e) {
+    const templateId=this.data.access.noticeTemplate;
+    if (!templateId || this._submitting) return;
+    const change=active=>ui.withSubmission(this,async()=>{
+      try {
+        await dataService.operate({op:"notice",templateId,active});
+        ui.success(active?"已订阅一次":"已停止提醒");
+      } catch(error) { ui.toast(error.message); }
+    });
+    if (e.currentTarget.dataset.stop) return change(false);
+    wx.requestSubscribeMessage({tmplIds:[templateId],success:r=>{
+      if (r[templateId]==="accept") change(true);
+      else ui.toast("未获得订阅授权");
+    },fail:()=>ui.toast("请检查订阅权限及模板")});
+  },
+
   async onTogglePlugin(e) {
     if (!this.data.access.canManage) return;
     const id = e.currentTarget.dataset.id;

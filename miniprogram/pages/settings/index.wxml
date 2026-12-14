@@ -16,6 +16,15 @@
     <navigator class="btn btn-secondary" wx:if="{{access.canManage}}" url="/pages/book/index?kind=employees">员工及权限</navigator>
     <navigator class="btn btn-secondary" wx:if="{{access.canManage || access.role === 'leader'}}" url="/pages/book/index?kind=audit">操作日志</navigator>
   </view>
+  <view class="card" wx:if="{{access.canManage || access.role === 'leader'}}">
+    <view class="section-title">交班与紧急异常提醒</view>
+    <block wx:if="{{access.noticeTemplate}}">
+      <view class="muted">仅提醒下一次新交班或紧急异常。重复授权不会叠加。</view>
+      <button class="btn btn-primary" bindtap="subscribe" disabled="{{submitting}}">订阅一次</button>
+      <button class="btn btn-secondary" bindtap="subscribe" data-stop="yes" disabled="{{submitting}}">停止提醒</button>
+    </block>
+    <view class="muted" wx:else>当前环境未开启订阅，请使用看板待办。</view>
+  </view>
   <view class="card" wx:if="{{access.role && plugins.length}}">
     <view class="section-header">
       <text class="section-title">功能插件管理</text>
