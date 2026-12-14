@@ -8,7 +8,7 @@ const {
   validateDeleteTarget,
   verifyEnergyRevision,
 } = require("../shared/domainRules");
-const { findRunAt, selectEnergyRecord } = require("../shared/recordData");
+const { stateEvent, findRunAt, selectEnergyRecord } = require("../shared/recordData");
 const { fetchAll, readDoc } = require("../lib/db");
 const { runMutation } = require("../lib/mutation");
 const { fetchRunsForDate } = require("../lib/productionRuns");
@@ -101,7 +101,7 @@ async function deleteRecord(payload, actor) {
       throw new BusinessError("仅记录录入人或管理员可撤销", "FORBIDDEN");
     }
     ctx.before = record;
-    if (record.stateChange) throw new BusinessError("炉况变更不可单独撤销");
+    if (stateEvent(record)) throw new BusinessError("炉况变更不可单独撤销");
     if (!record.deleted) {
       const data = { deleted: true, deletedBy: actor.openId, deletedAt: ctx.nowStr };
       if (payload.collection === COLLECTIONS.ENERGIES) {

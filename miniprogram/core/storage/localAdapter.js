@@ -1,7 +1,7 @@
 const { COLLECTIONS } = require("../../shared/constants");
 const { inferEast8BizDateAndShift, nowEast8Str, todayEast8BizDate } = require("../../shared/date");
 const { buildDailyReport, buildRecordHints, buildReportCsv, displayRecord } = require("../../shared/reportCalc");
-const { findRunAt, selectEnergyRecord, uniqueBy } = require("../../shared/recordData");
+const { stateEvent, findRunAt, selectEnergyRecord, uniqueBy } = require("../../shared/recordData");
 const {
   BusinessError,
   buildSwitchPlan,
@@ -16,7 +16,7 @@ const {
 const { createSeedDatabase } = require("./seedData");
 
 const STORAGE_KEY = "kiln_tracker_local_db_v1";
-const DEMO_ACTOR = { demo:true, role: "admin", canManage: true, canWrite: true };
+const DEMO_ACTOR = { demo:true, openId:"demo", role: "admin", canManage: true, canWrite: true };
 
 const COLLECTION_KEY_MAP = {
   [COLLECTIONS.OUTPUTS]: "outputs",
@@ -50,7 +50,7 @@ function createLocalContext() {
     shift,
     nowStr: nowEast8Str(nowMs),
     nowMs,
-    operatorOpenId: "",
+    operatorOpenId: "demo",
   };
 }
 
@@ -280,7 +280,7 @@ module.exports = {
       const row = db[COLLECTION_KEY_MAP[collection]].find((item) => item._id === id);
       if (!row) throw new BusinessError("未找到该记录");
       ctx.before = { ...row };
-      if (row.stateChange) throw new BusinessError("炉况变更不可单独撤销");
+      if (stateEvent(row)) throw new BusinessError("炉况变更不可单独撤销");
       if (!row.deleted) Object.assign(row, { deleted: true, deletedAt: ctx.nowStr, revision: (row.revision || 0) + 1 });
       return { deleted: true, id };
     });

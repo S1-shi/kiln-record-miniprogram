@@ -2,7 +2,7 @@
 
 const { SHIFTS } = require("./constants");
 const { daysBetweenInclusive, normalizeBizDateTime } = require("./date");
-const { uniqueBy, selectEnergyRecord, energyRevision, runOverlapsDate } = require("./recordData");
+const { stateEvent, uniqueBy, selectEnergyRecord, energyRevision, runOverlapsDate } = require("./recordData");
 
 function roundNumber(value, digits = 2) {
   const num = Number(value);
@@ -54,7 +54,7 @@ function displayRecord(record, timeField, actor) {
   return {
     ...item,
     [timeField]: normalizeBizDateTime(item.bizDate, item[timeField]),
-    canDelete: !record.stateChange && (actor.role === "admin" || Boolean(actor.canWrite && actor.openId && operatorOpenId === actor.openId)),
+    canDelete: !stateEvent(record) && (actor.role === "admin" || Boolean(actor.canWrite && actor.openId && operatorOpenId === actor.openId)),
   };
 }
 

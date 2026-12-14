@@ -45,4 +45,8 @@ function findRunAt(runs, furnace, bizDate, time, productCode) {
     })[0] || null;
 }
 
-module.exports = { uniqueBy, selectEnergyRecord, energyRevision, runOverlapsDate, findRunAt };
+function stateEvent(r) {
+  return !!r.stateChange || (!r.historyOnly && ["开炉","转料","停炉"].includes(r.eventType));
+}
+
+module.exports = { stateEvent, uniqueBy, selectEnergyRecord, energyRevision, runOverlapsDate, findRunAt };

@@ -57,7 +57,7 @@ module.exports = async function verifyFeatures() {
     assert.equal(first.status,"待接班");
     await assert.rejects(()=>local.operate(p),/变更/);
     const command={op:"accept",id:first._id,revision:1,note:"已核对"};
-    await assert.rejects(()=>require("../shared/operations").execute({get:()=>first},command,{role:"leader",canWrite:true},{...ctx,operatorOpenId:first.owner}),/不同/);
+    await assert.rejects(()=>require("../shared/operations").execute({get:()=>({...first,owner:"demo"})},command,{role:"leader",canWrite:true},{...ctx,operatorOpenId:"demo"}),/不同/);
     await local.operate(command);
     assert((await local.queryBook({kind:"handover",bizDate})).some(r=>r.status==="已接班" && r.weight>0));
   }
@@ -232,6 +232,15 @@ module.exports = async function verifyFeatures() {
       await page.onShow.call({data:page.data,load(){reloads++;}});
       assert.equal(reloads,1);
     } finally { global.Page=oldPage; }
+  }
+  {
+    const rows=await local.queryBook({kind:"issues"});
+    assert(!("owner" in rows[0]) && !("handler" in rows[0]));
+    const edits=await local.queryBook({kind:"audit",bizDate});
+    const correction=edits.find(r=>r.action==="correct");
+    assert.equal(correction.before.weightKg,20);
+    assert.equal(correction.after.weightKg,25);
+    assert.equal(calc.displayRecord({eventType:"停炉"},"eventTime",{role:"admin"}).canDelete,false);
   }
   console.log("[PASS] 扩展业务规则及操作回归");
 };

@@ -32,7 +32,7 @@ function version(row, payload) {
 function auditEntry(ctx, action, target, before, after, reason) {
   return { bizDate: ctx.bizDate, createdAt: ctx.nowStr, createdAtMs: ctx.nowMs,
     operator: ctx.operatorOpenId || "demo", action, target: target || "",
-    before: before || null, after: after || null, reason: reason || "" };
+    before: before || null, after: ctx.auditResult || after || null, reason: typeof reason==="string" ? reason.slice(0,200) : "" };
 }
 
 const recordFields = {
@@ -40,12 +40,8 @@ const recordFields = {
   [C.TEMPERATURES]: ["actualTemp","furnaceTemp","avgFurnaceTemp","note"], [C.ENERGIES]: ["gasM3","note"],
 };
 
-function stateEvent(r) {
-  return !!r.stateChange || (!r.historyOnly && ["开炉","转料","停炉"].includes(r.eventType));
-}
-
 const { SHIFTS } = require("./constants");
-const { selectEnergyRecord } = require("./recordData");
+const { stateEvent,selectEnergyRecord } = require("./recordData");
 const { roundNumber: round } = require("./reportCalc");
 
 function work(kind) {
@@ -331,7 +327,7 @@ const commands = {
       "仅本人或管理员可纠错，炉况变更除外","FORBIDDEN");
     version(old, p);
     text(p.reason);
-    ctx.before = old;
+    ctx.before = { ...old };
     const { _id, ...data } = old;
     if (p.revoke === true) {
       Object.assign(data,{deleted:true,deletedBy:actor.openId || "demo",deletedAt:ctx.nowStr});
@@ -358,7 +354,7 @@ const commands = {
     check(["admin","leader","operator","viewer"].includes(p.role) && ["启用","停用"].includes(p.active), "无效角色或状态");
     const old = await store.get(C.USERS, id);
     version(old, p);
-    ctx.before = old;
+    ctx.before = old && { ...old };
     const { _id, ...previous } = old || {};
     return store.put(C.USERS, id, { ...previous, role:p.role, active:p.active === "启用",
       name:text(p.name,30), team:text(p.team,40,false), revision:p.revision+1, updatedAt:ctx.nowStr });
@@ -368,13 +364,18 @@ const commands = {
 async function query(store, p, actor, ctx) {
   check(typeof p.kind === "string" && Object.prototype.hasOwnProperty.call(readers, p.kind), "无效台账");
   const rows = await readers[p.kind](store, p, actor, ctx);
-  return rows.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+  rows.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+  if (p.kind==="audit" || p.kind==="employees") return rows;
+  return rows.map(({owner,handler,receiver,inspector,...row})=>row);
 }
 
 async function execute(store, p, actor, ctx) {
   check(actor.canWrite, "只读账号", "FORBIDDEN");
   check(typeof p.op === "string" && Object.prototype.hasOwnProperty.call(commands, p.op), "无效操作");
-  return commands[p.op](store, p, actor, ctx);
+  const result=await commands[p.op](store, p, actor, ctx);
+  ctx.auditResult=result;
+  const {owner,handler,receiver,inspector,operatorOpenId,deletedBy,...publicResult}=result;
+  return publicResult;
 }
 
 module.exports = { query, execute, auditEntry, check, text, key, version, number, requireManager };
