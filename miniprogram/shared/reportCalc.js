@@ -108,9 +108,31 @@ function buildDailyReport({
   runOutputs = [],
   runTotals,
 }) {
-  const sortedFurnaces = uniqueBy(furnaces, "code").sort(
-    (a, b) => (a.sortOrder || 0) - (b.sortOrder || 0)
+  const allFurnaces = uniqueBy(furnaces, "code");
+  const furnaceByCode = new Map(allFurnaces.map((furnace) => [furnace.code, furnace]));
+  const activeFurnaceCodes = new Set(
+    allFurnaces.filter((furnace) => furnace.active !== false).map((furnace) => furnace.code)
   );
+  // 已移除的窑炉仍保留历史数据：只有当天有记录或批次的旧窑炉才出现在报表里。
+  const historicalFurnaceCodes = new Set();
+  const markHistorical = (rows) => rows.forEach((row) => {
+    if (!row.deleted && row.furnaceCode && !activeFurnaceCodes.has(row.furnaceCode)) {
+      historicalFurnaceCodes.add(row.furnaceCode);
+    }
+  });
+  markHistorical(outputs);
+  markHistorical(temperatures);
+  markHistorical(events);
+  runs.forEach((run) => {
+    if (!runOverlapsDate(run, bizDate) || activeFurnaceCodes.has(run.furnaceCode)) return;
+    const furnace = furnaceByCode.get(run.furnaceCode);
+    if (run.status === "active" && furnace?.currentRunId !== run._id) return;
+    historicalFurnaceCodes.add(run.furnaceCode);
+  });
+
+  const sortedFurnaces = allFurnaces
+    .filter((furnace) => furnace.active !== false || historicalFurnaceCodes.has(furnace.code))
+    .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
   const furnaceMap = new Map(sortedFurnaces.map((furnace) => [furnace.code, furnace]));
   const relevantRuns = runs.filter((run) => runOverlapsDate(run, bizDate) &&
     (run.status !== "active" || furnaceMap.get(run.furnaceCode)?.currentRunId === run._id));

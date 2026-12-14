@@ -30,11 +30,11 @@ const SHIFTS = [
 ];
 
 const DEFAULT_FURNACES = [
-  { code: "F1", name: "1号炉", category: "production", sortOrder: 1, status: "running", currentProduct: "奶黄", currentRunId: "" },
-  { code: "F2", name: "2号炉", category: "production", sortOrder: 2, status: "stopped", currentProduct: "", currentRunId: "" },
-  { code: "F3", name: "3号炉", category: "production", sortOrder: 3, status: "running", currentProduct: "H-1002", currentRunId: "" },
-  { code: "F4", name: "4号炉", category: "production", sortOrder: 4, status: "running", currentProduct: "H-310", currentRunId: "" },
-  { code: "F5", name: "5号炉", category: "production", sortOrder: 5, status: "stopped", currentProduct: "", currentRunId: "" },
+  { code: "F1", name: "1号炉", category: "production", sortOrder: 1, active: true, status: "running", currentProduct: "奶黄", currentRunId: "" },
+  { code: "F2", name: "2号炉", category: "production", sortOrder: 2, active: true, status: "stopped", currentProduct: "", currentRunId: "" },
+  { code: "F3", name: "3号炉", category: "production", sortOrder: 3, active: true, status: "running", currentProduct: "H-1002", currentRunId: "" },
+  { code: "F4", name: "4号炉", category: "production", sortOrder: 4, active: true, status: "running", currentProduct: "H-310", currentRunId: "" },
+  { code: "F5", name: "5号炉", category: "production", sortOrder: 5, active: true, status: "stopped", currentProduct: "", currentRunId: "" },
 ];
 
 const DEFAULT_PRODUCTS = [

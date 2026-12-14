@@ -452,31 +452,61 @@ function prepareMasterMutation(payload = {}, context = {}) {
     }
   }
 
-  if (entity === "furnace" && op === "add") {
-    const name = readText(item.name);
-    if (!name) throw new BusinessError("窑炉名称不能为空");
-    const furnaces = context.existingFurnaces || [];
-    const usedNumbers = furnaces.map((f) => Number(/^F(\d+)$/.exec(f.code)?.[1]) || 0);
-    const nextIdx = Math.max(0, ...usedNumbers, ...furnaces.map((f) => f.sortOrder || 0)) + 1;
-    const code = readText(item.code) || `F${nextIdx}`;
-    if (!/^F[1-9]\d*$/.test(code)) throw new BusinessError("窑炉编号应为 F 加正整数");
-    if (furnaces.some((f) => f.code === code || f.name === name)) {
-      throw new BusinessError("窑炉编号或名称已存在");
+  if (entity === "furnace") {
+    if (op === "add") {
+      const name = readText(item.name);
+      if (!name) throw new BusinessError("窑炉名称不能为空");
+      const furnaces = context.existingFurnaces || [];
+      const requestedCode = readText(item.code);
+      const byName = furnaces.find((f) => f.name === name);
+      const byCode = requestedCode ? furnaces.find((f) => f.code === requestedCode) : null;
+
+      if (byName || byCode) {
+        const reactivatable = byName && byName.active === false &&
+          (!requestedCode || byName.code === requestedCode) &&
+          (!byCode || byCode === byName);
+        if (!reactivatable) throw new BusinessError("窑炉编号或名称已存在");
+        const targetId = byName._id || byName.code;
+        return {
+          kind: "reactivate",
+          targetId,
+          patch: { active: true },
+          result: { _id: targetId, code: byName.code, name: byName.name },
+        };
+      }
+
+      const usedNumbers = furnaces.map((f) => Number(/^F(\d+)$/.exec(f.code)?.[1]) || 0);
+      const nextIdx = Math.max(0, ...usedNumbers, ...furnaces.map((f) => f.sortOrder || 0)) + 1;
+      const code = requestedCode || `F${nextIdx}`;
+      if (!/^F[1-9]\d*$/.test(code)) throw new BusinessError("窑炉编号应为 F 加正整数");
+      return {
+        kind: "insert",
+        doc: {
+          code,
+          name,
+          category: item.category || "production",
+          sortOrder: nextIdx,
+          active: true,
+          status: "stopped",
+          currentProduct: "",
+          currentRunId: "",
+          updatedAt: nowStr,
+        },
+        buildResult: (_id) => ({ _id, code, name }),
+      };
     }
-    return {
-      kind: "insert",
-      doc: {
-        code,
-        name,
-        category: item.category || "production",
-        sortOrder: nextIdx,
-        status: "stopped",
-        currentProduct: "",
-        currentRunId: "",
-        updatedAt: nowStr,
-      },
-      buildResult: (_id) => ({ _id, code, name }),
-    };
+    if (op === "remove" && typeof id === "string" && id) {
+      const target = (context.existingFurnaces || []).find((f) => f._id === id || f.code === id);
+      if (target && (target.status === "running" || target.currentRunId)) {
+        throw new BusinessError("运行中的窑炉不能移除，请先停炉");
+      }
+      return {
+        kind: "softRemove",
+        targetId: id,
+        patch: { active: false },
+        result: { removed: true, id },
+      };
+    }
   }
 
   throw new BusinessError("不支持的配置操作");

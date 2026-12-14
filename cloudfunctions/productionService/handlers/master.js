@@ -104,8 +104,9 @@ function bySortOrder(a, b) {
   return (a.sortOrder || 0) - (b.sortOrder || 0);
 }
 
-async function getFurnaces() {
-  return uniqueBy(await fetchAll(COLLECTIONS.FURNACES), "code").sort(bySortOrder);
+async function getFurnaces({ includeInactive = false } = {}) {
+  const furnaces = uniqueBy(await fetchAll(COLLECTIONS.FURNACES), "code").sort(bySortOrder);
+  return includeInactive ? furnaces : furnaces.filter((furnace) => furnace.active !== false);
 }
 
 async function getProducts() {
@@ -129,7 +130,7 @@ async function manageMasterData(payload, actor) {
   const colName = MASTER_COLLECTIONS.get(payload.entity);
   if (!colName) throw new BusinessError("不支持的配置操作");
   return catalogMutation("manageMasterData", payload, actor,
-    () => payload.op === "add" ? fetchAll(colName) : [],
+    () => (payload.op === "add" || payload.entity === "furnace") ? fetchAll(colName) : [],
     async (transaction, rows, ctx) => {
       const plan = prepareMasterMutation(payload, {
         nowStr: ctx.nowStr,
