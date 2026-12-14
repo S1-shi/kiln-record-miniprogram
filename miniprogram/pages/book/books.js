@@ -3,6 +3,27 @@ function field(key, label, type, options, value) {
 }
 
 const books = {
+  history: {
+    name:"历史记录与纠错", dated:true, hint:"按生产日查询。搜索「本人」查看自己的记录。补录可在录入页选历史日期。",
+    view: r => {
+      const time = r.recordedAt || r.measuredAt || r.eventTime || r.updatedAt || r.bizDate;
+      const content = r.weightKg != null ? r.weightKg + " kg" : r.gasM3 != null ? r.gasM3 + " m³" :
+        r.eventType || [r.actualTemp,r.furnaceTemp,r.avgFurnaceTemp].map(v=>v ?? "—").join(" / ") + " ℃";
+      return { title:[r.furnaceName || "燃气",r.productCode,content].filter(Boolean).join(" · "),
+        detail:[time,r.mine && "本人",r.leaderName,r.shift,r.detail,r.note,r.recordedAt && !r.runId && "未关联批次"].filter(Boolean).join("  ") };
+    },
+    actions: r => {
+      if (!r?.editable) return [];
+      const fields = r.eventType ? [field("detail","详情")] : [
+        ...(r.weightKg != null ? [field("weightKg","重量 kg","digit")] :
+          r.gasM3 != null ? [field("gasM3","气耗 m³（修改将清空原表读数）","digit")] :
+          [field("actualTemp","实际温度","digit"),field("furnaceTemp","炉温","digit"),field("avgFurnaceTemp","平均炉温","digit")]),
+        field("note","备注")];
+      const reason = field("reason","更正原因（必填）");
+      return [{label:"纠错",op:"correct",extra:{table:r.table},fields:[...fields,reason]},
+        {label:"撤销",op:"correct",extra:{table:r.table,revoke:true},fields:[reason]}];
+    },
+  },
   employees: {
     name: "员工及权限", admin: true,
     hint: "填写员工配置页中的 OpenID。停用后下次请求即失效。演示模式仅模拟名单。",

@@ -311,6 +311,11 @@ async function verifyProductionService() {
     assert.equal((await call("getDailyReport", { bizDate: yesterday })).data.grandTotalGasM3, 21);
     assert.equal(stub.table(C.ENERGIES).size, 3);
 
+    const first = (await call("queryBook",{kind:"history",bizDate:today})).data.find(r => r.weightKg && r.mine);
+    const correct = {op:"correct",table:C.OUTPUTS,id:first._id,weightKg:first.weightKg,revision:0,reason:"补充备注",note:"复核"};
+    assert.equal((await call("operate",correct,"operator-2")).code,"FORBIDDEN");
+    assert((await call("operate",correct)).success);
+    assert.equal((await call("operate",correct)).code,"STALE_RECORD");
     const employee = {op:"employee",openId:"worker3",name:"张三",role:"operator",team:"白",active:"启用",revision:0};
     assert.equal((await call("operate", employee)).code,"FORBIDDEN");
     assert((await call("operate",employee,"admin")).success);

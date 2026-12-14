@@ -35,7 +35,27 @@ function auditEntry(ctx, action, target, before, after, reason) {
     before: before || null, after: after || null, reason: reason || "" };
 }
 
+const recordFields = {
+  [C.OUTPUTS]: ["weightKg","note"], [C.EVENTS]: ["detail"],
+  [C.TEMPERATURES]: ["actualTemp","furnaceTemp","avgFurnaceTemp","note"], [C.ENERGIES]: ["gasM3","note"],
+};
+
+function stateEvent(r) {
+  return !!r.stateChange || (!r.historyOnly && ["开炉","转料","停炉"].includes(r.eventType));
+}
+
 const readers = {
+  async history(store, p, actor, ctx) {
+    const bizDate = readBizDate(p.bizDate, ctx.bizDate);
+    const results = await Promise.all(Object.keys(recordFields).map(async table => {
+      const rows = await store.list(table, { bizDate });
+      return rows.filter(r => !r.deleted).map(({operatorOpenId, deletedBy, ...r}) => ({
+        ...r, table, mine: !!actor.openId && actor.openId === operatorOpenId,
+        editable: !stateEvent(r) && (actor.canManage || (actor.canWrite && !!actor.openId && actor.openId === operatorOpenId)),
+      }));
+    }));
+    return [].concat(...results);
+  },
   async employees(store, p, actor) {
     check(actor.canManage, "仅管理员可查看", "FORBIDDEN");
     const rows = await store.list(C.USERS, {});
@@ -51,6 +71,33 @@ const readers = {
 };
 
 const commands = {
+  async correct(store, p, actor, ctx) {
+    check(typeof p.table === "string" && Object.prototype.hasOwnProperty.call(recordFields,p.table),"无效台账");
+    const old = await store.get(p.table, key(p.id));
+    check(old && !old.deleted && !stateEvent(old) && (actor.canManage || old.operatorOpenId === actor.openId),
+      "仅本人或管理员可纠错，炉况变更除外","FORBIDDEN");
+    version(old, p);
+    text(p.reason);
+    ctx.before = old;
+    const { _id, ...data } = old;
+    if (p.revoke === true) {
+      Object.assign(data,{deleted:true,deletedBy:actor.openId || "demo",deletedAt:ctx.nowStr});
+    } else {
+      for (const field of recordFields[p.table]) {
+        if (field === "note" || field === "detail") data[field] = text(p[field] ?? "",200,false);
+        else if (field.endsWith("Temp")) {
+          data[field] = p[field] == null || p[field] === "" ? null : number(p[field],true);
+        } else data[field] = number(p[field],field === "gasM3");
+      }
+      if (p.table === C.TEMPERATURES) check([data.actualTemp,data.furnaceTemp,data.avgFurnaceTemp].some(v => v !== null),"请至少保留一项温度");
+      if (p.table === C.ENERGIES && data.gasM3 !== old.gasM3) {
+        data.meterStart = null;
+        data.meterEnd = null;
+      }
+    }
+    return store.put(p.table, _id, { ...data, revision:p.revision+1, updatedAt:ctx.nowStr,updatedAtMs:ctx.nowMs });
+  },
+
   async employee(store, p, actor, ctx) {
     check(actor.canManage, "仅管理员可授权", "FORBIDDEN");
     const id = key(p.openId);

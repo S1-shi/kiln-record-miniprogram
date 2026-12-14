@@ -42,5 +42,14 @@ module.exports = async function verifyFeatures() {
     assert.equal((await local.queryBook({kind:"employees"}))[0].team,"一班");
     await assert.rejects(()=>local.operate(employee), /变更/);
   }
+  {
+    const rows = await local.queryBook({kind:"history",bizDate});
+    const item = rows.find(r=>r.weightKg === 20);
+    const edit = {op:"correct",table:item.table,id:item._id,revision:0,weightKg:25,note:"",reason:"补差"};
+    await local.operate(edit);
+    assert((await local.queryBook({kind:"history",bizDate})).some(r=>r.weightKg===25));
+    await assert.rejects(()=>local.operate(edit),/变更/);
+    await assert.rejects(()=>local.operate({...edit,table:"users"}),/台账/);
+  }
   console.log("[PASS] 扩展业务规则及操作回归");
 };

@@ -1,6 +1,7 @@
 <view class="page-container">
   <view class="card" wx:if="{{access.role}}">
     <view class="section-title">生产管理</view>
+    <navigator class="btn btn-secondary" wx:if="{{access.role}}" url="/pages/book/index?kind=history">历史记录与纠错</navigator>
     <navigator class="btn btn-secondary" wx:if="{{access.canManage}}" url="/pages/book/index?kind=employees">员工及权限</navigator>
     <navigator class="btn btn-secondary" wx:if="{{access.canManage || access.role === 'leader'}}" url="/pages/book/index?kind=audit">操作日志</navigator>
   </view>
