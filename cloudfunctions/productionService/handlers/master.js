@@ -1,5 +1,5 @@
 const { COLLECTIONS, DEFAULT_FURNACES, DEFAULT_PRODUCTS, DEFAULT_STAFF } = require("../shared/constants");
-const { BusinessError, prepareMasterMutation } = require("../shared/domainRules");
+const { BusinessError, assertFurnaceIdle, prepareMasterMutation } = require("../shared/domainRules");
 const { uniqueBy } = require("../shared/recordData");
 const { db, fetchAll, readDoc } = require("../lib/db");
 const { runMutation, stableId } = require("../lib/mutation");
@@ -136,11 +136,24 @@ async function manageMasterData(payload, actor) {
         nowStr: ctx.nowStr,
         existingProducts: uniqueBy(rows, "code"),
         existingStaff: uniqueBy(rows, "name"),
-        existingFurnaces: rows,
+        existingFurnaces: uniqueBy(rows, "code"),
       });
       if (plan.kind === "reactivate" || plan.kind === "softRemove") {
-        ctx.before = await readDoc(transaction,colName,plan.targetId);
-        ctx.auditResult = { ...ctx.before,...plan.patch };
+        ctx.before = await readDoc(transaction, colName, plan.targetId);
+        if (!ctx.before) {
+          throw new BusinessError(payload.entity === "furnace" ? "未找到对应窑炉" : "未找到对应配置项");
+        }
+        if (payload.entity === "furnace") {
+          if (plan.kind === "softRemove") {
+            assertFurnaceIdle(ctx.before, "运行中的窑炉不能移除，请先停炉");
+          } else {
+            assertFurnaceIdle(ctx.before, "该窑炉存在未结束的运行状态，请先核对后再恢复");
+            if (ctx.before.active !== false) {
+              throw new BusinessError("窑炉编号或名称已存在");
+            }
+          }
+        }
+        ctx.auditResult = { ...ctx.before, ...plan.patch };
         await transaction.collection(colName).doc(plan.targetId).update({ data: plan.patch });
         return plan.result;
       }

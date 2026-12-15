@@ -78,6 +78,18 @@ function verifyFurnaceRevision(furnace, expected) {
   }
 }
 
+function ensureFurnaceActive(furnace) {
+  if (furnace && furnace.active === false) {
+    throw new BusinessError("该窑炉已移除，不可录入或调整炉况", "FURNACE_INACTIVE");
+  }
+}
+
+function assertFurnaceIdle(furnace, message = "运行中的窑炉不能移除，请先停炉") {
+  if (furnace && (furnace.status === "running" || furnace.currentRunId)) {
+    throw new BusinessError(message);
+  }
+}
+
 function verifyEnergyRevision(record, expected) {
   if (expected !== undefined && expected !== energyRevision(record)) {
     throw new BusinessError("本班燃气已被更新，请核对最新值", "STALE_ENERGY");
@@ -101,6 +113,7 @@ function parseNumber(val) {
 function buildSwitchPlan(furnace, payload = {}, ctx = {}) {
   if (!payload.furnaceCode) throw new BusinessError("缺少窑炉编号");
   if (!furnace) throw new BusinessError("未找到对应窑炉");
+  ensureFurnaceActive(furnace);
   if (!["start", "switch", "stop"].includes(payload.actionType)) {
     throw new BusinessError("无效的窑炉状态操作");
   }
@@ -216,6 +229,7 @@ function prepareOutputCreation(furnace, payload = {}, ctx = {}) {
     throw new BusinessError("请选择窑炉并填写大于 0 的重量(kg)");
   }
   if (!furnace) throw new BusinessError("未找到对应窑炉");
+  ensureFurnaceActive(furnace);
 
   const bizDate = readBizDate(payload.bizDate, ctx.bizDate);
   const recordedAt = recordTime(bizDate, payload, "recordedAt", ctx);
@@ -275,6 +289,7 @@ function checkBatch(furnace, payload, backfill) {
 
 function prepareTempCreation(furnace, payload = {}, ctx = {}) {
   if (!furnace) throw new BusinessError("请选择有效的窑炉");
+  ensureFurnaceActive(furnace);
 
   const actualTemp = parseOptionalNumber(payload.actualTemp, 1);
   const furnaceTemp = parseOptionalNumber(payload.furnaceTemp, 1);
@@ -315,6 +330,7 @@ function prepareEventCreation(furnace, payload = {}, ctx = {}) {
   if (!furnace || !eventType) {
     throw new BusinessError("请选择窑炉和事件类型");
   }
+  ensureFurnaceActive(furnace);
 
   const bizDate = readBizDate(payload.bizDate, ctx.bizDate);
   const eventTime = recordTime(bizDate, payload, "eventTime", ctx);
@@ -466,11 +482,12 @@ function prepareMasterMutation(payload = {}, context = {}) {
           (!requestedCode || byName.code === requestedCode) &&
           (!byCode || byCode === byName);
         if (!reactivatable) throw new BusinessError("窑炉编号或名称已存在");
+        assertFurnaceIdle(byName, "该窑炉存在未结束的运行状态，请先核对后再恢复");
         const targetId = byName._id || byName.code;
         return {
           kind: "reactivate",
           targetId,
-          patch: { active: true },
+          patch: nowStr ? { active: true, updatedAt: nowStr } : { active: true },
           result: { _id: targetId, code: byName.code, name: byName.name },
         };
       }
@@ -497,14 +514,14 @@ function prepareMasterMutation(payload = {}, context = {}) {
     }
     if (op === "remove" && typeof id === "string" && id) {
       const target = (context.existingFurnaces || []).find((f) => f._id === id || f.code === id);
-      if (target && (target.status === "running" || target.currentRunId)) {
-        throw new BusinessError("运行中的窑炉不能移除，请先停炉");
-      }
+      if (!target) throw new BusinessError("未找到对应窑炉");
+      assertFurnaceIdle(target, "运行中的窑炉不能移除，请先停炉");
+      const targetId = target._id || target.code;
       return {
         kind: "softRemove",
-        targetId: id,
-        patch: { active: false },
-        result: { removed: true, id },
+        targetId,
+        patch: nowStr ? { active: false, updatedAt: nowStr } : { active: false },
+        result: { removed: true, id: targetId },
       };
     }
   }
@@ -519,6 +536,8 @@ module.exports = {
   isBackfill,
   shiftAt,
   verifyEnergyRevision,
+  ensureFurnaceActive,
+  assertFurnaceIdle,
   buildSwitchPlan,
   prepareOutputCreation,
   prepareTempCreation,

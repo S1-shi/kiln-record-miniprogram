@@ -168,8 +168,11 @@ Page({
   async onRemoveMasterItem(e) {
     if (!this.data.access.canManage) return;
     const { entity, id, label } = e.detail;
+    const message = entity === "furnace"
+      ? `确定移除「${label}」吗？历史报表将保留，后续重新添加同名窑炉可恢复。`
+      : `确定移除「${label}」吗？`;
     return ui.withSubmission(this, async () => {
-      const ok = await ui.confirm("确认移除", `确定移除「${label}」吗？`);
+      const ok = await ui.confirm("确认移除", message);
       if (!ok) return;
       try {
         await dataService.manageMasterData({ entity, op: "remove", id });

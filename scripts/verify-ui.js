@@ -50,6 +50,20 @@ async function verifyPageConcurrency(app) {
     const { consumeRecordIntent } = require("../miniprogram/core/navigationIntent");
     dashboard.onQuickRecord({ detail: { furnaceCode: "F3", pluginId: "temp" } });
     assert.deepEqual(consumeRecordIntent(), { furnaceCode: "F3", pluginId: "temp", bizDate: last });
+
+    dashboard.setData({
+      canSwitch: true,
+      report: {
+        ...dashboard.data.report,
+        furnaceReports: [{ furnaceCode: "F2", furnaceName: "2号炉", active: false, status: "stopped" }],
+      },
+    });
+    dashboard.onQuickRecord({ detail: { furnaceCode: "F2", pluginId: "output" } });
+    assert.equal(consumeRecordIntent(), null, "已移除的历史窑炉禁止快捷录入");
+    dashboard.onOpenSwitch({ detail: { furnace: { furnaceCode: "F2", active: false, status: "stopped" } } });
+    assert.equal(dashboard.data.switchVisible, false, "已移除的历史窑炉禁止打开炉况切换弹窗");
+    assert(toasts.includes("该窑炉已移除，不可录入新记录"));
+    assert(toasts.includes("该窑炉已移除，不可调整炉况"));
     const reports = [report.onDateChange(selectDate(first)), report.onDateChange(selectDate(last))];
     reportRequests.get(last)({ bizDate: last, grandTotalWeightKg: 22 });
     reportRequests.get(first)({ bizDate: first, grandTotalWeightKg: 3 });
@@ -247,6 +261,7 @@ async function verifyRuntimeAndExport(app) {
 async function verifySettingsNavigation() {
   const settings = createPage("../miniprogram/pages/settings/index");
   const getAccess = dataService.getAccess;
+  const oldShowModal = wx.showModal;
   const { books } = require("../miniprogram/pages/book/books");
   try {
     const entries = () => settings.data.groups.flatMap(group => group.links.map(link => link.kind));
@@ -256,6 +271,13 @@ async function verifySettingsNavigation() {
     assert.deepEqual(entries().sort(), Object.keys(books).sort());
     settings.onTabChange({ detail: { id: "system" } });
     assert.equal(settings.data.tab, "system");
+    let modalContent = "";
+    wx.showModal = ({ content, success }) => {
+      modalContent = content;
+      success({ confirm: false });
+    };
+    await settings.onRemoveMasterItem({ detail: { entity: "furnace", id: "f_2", label: "2号炉" } });
+    assert(modalContent.includes("历史报表将保留") && modalContent.includes("重新添加同名窑炉可恢复"));
     for (const role of ["leader", "operator", "viewer", ""]) {
       dataService.getAccess = async () => ({ role, canManage: false });
       await settings.loadData();
@@ -267,13 +289,30 @@ async function verifySettingsNavigation() {
     }
   } finally {
     dataService.getAccess = getAccess;
+    wx.showModal = oldShowModal;
   }
+}
+
+function verifyFurnaceCardGuard() {
+  let definition;
+  global.Component = (component) => { definition = component; };
+  require("../miniprogram/components/furnace-card/index");
+  const emitted = [];
+  const card = {
+    ...definition.methods,
+    properties: { furnace: { furnaceCode: "F2", active: false, status: "stopped" } },
+    triggerEvent: (name, detail) => emitted.push({ name, detail }),
+  };
+  card.onQuickRecord({ currentTarget: { dataset: { pluginId: "output" } } });
+  card.onSwitchState();
+  assert.equal(emitted.length, 0, "已移除历史窑炉的卡片组件不应派发录入或切态事件");
 }
 
 async function verifyMiniProgramRuntime() {
   const app = getApp();
   await verifyPageConcurrency(app);
   await verifySettingsNavigation();
+  verifyFurnaceCardGuard();
   verifyEnergyDraft();
   await verifyRuntimeAndExport(app);
 }

@@ -100,6 +100,11 @@ Page({
   onQuickRecord(e) {
     if (!this.data.ready || !this.data.canWrite) return;
     const { furnaceCode, pluginId } = e.detail;
+    const target = (this.data.report.furnaceReports || []).find((f) => f.furnaceCode === furnaceCode);
+    if (target && target.active === false) {
+      ui.toast("该窑炉已移除，不可录入新记录");
+      return;
+    }
     navigateToRecord({ pluginId, furnaceCode, bizDate: this.data.bizDate });
   },
 
@@ -130,12 +135,17 @@ Page({
 
   onOpenSwitch(e) {
     if (this._submitting || !this.data.ready || !this.data.canSwitch) return;
+    const furnace = e.detail.furnace || {};
+    if (furnace.active === false) {
+      ui.toast("该窑炉已移除，不可调整炉况");
+      return;
+    }
     if (this.data.bizDate !== todayEast8BizDate()) {
       this.onShow();
       ui.toast("已进入新生产日，请核对炉况");
       return;
     }
-    this.setData({ switchTarget: e.detail.furnace || {} });
+    this.setData({ switchTarget: furnace });
     this.syncOverlayState(true, this.data.drawerVisible);
   },
 
@@ -160,7 +170,7 @@ Page({
         this.syncOverlayState(false, this.data.drawerVisible);
         await this.loadData();
       } catch (err) {
-        if (err.code === "STALE_FURNACE") {
+        if (err.code === "STALE_FURNACE" || err.code === "FURNACE_INACTIVE") {
           this.syncOverlayState(false, this.data.drawerVisible);
           await this.loadData();
         }
