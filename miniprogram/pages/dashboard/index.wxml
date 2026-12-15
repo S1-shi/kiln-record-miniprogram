@@ -54,8 +54,8 @@
     wx:for="{{report.furnaceReports}}"
     wx:key="furnaceCode"
     furnace="{{item}}"
-    quick-actions="{{quickActions}}"
-    can-switch="{{canSwitch && !submitting}}"
+    quick-actions="{{item.active === false ? [] : quickActions}}"
+    can-switch="{{canSwitch && !submitting && item.active !== false}}"
     bind:record="onQuickRecord"
     bind:switch="onOpenSwitch"
   />

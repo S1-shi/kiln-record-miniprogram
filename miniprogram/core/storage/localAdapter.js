@@ -4,6 +4,7 @@ const { buildDailyReport, buildRecordHints, buildReportCsv, displayRecord } = re
 const { stateEvent, findRunAt, selectEnergyRecord, uniqueBy } = require("../../shared/recordData");
 const {
   BusinessError,
+  ensureFurnaceActive,
   buildSwitchPlan,
   prepareOutputCreation,
   prepareTempCreation,
@@ -111,8 +112,15 @@ function mutate(action, payload, apply) {
   return result;
 }
 
+function findLocalFurnace(db, code) {
+  if (typeof code !== "string" || !code) return null;
+  const furnace = uniqueBy(db.furnaces, "code").find((f) => f.code === code) || null;
+  if (furnace) ensureFurnaceActive(furnace);
+  return furnace;
+}
+
 function applySwitchInMemory(db, payload = {}, ctx = createLocalContext()) {
-  const furnace = db.furnaces.find((f) => f.code === payload.furnaceCode);
+  const furnace = findLocalFurnace(db, payload.furnaceCode);
   const plan = buildSwitchPlan(furnace, payload, ctx);
   ctx.before = { ...furnace };
 
@@ -134,7 +142,7 @@ function applySwitchInMemory(db, payload = {}, ctx = createLocalContext()) {
 }
 
 function addFurnaceRecord(db, ctx, prepare, payload, list, field, idPrefix) {
-  const furnace = db.furnaces.find((f) => f.code === payload.furnaceCode);
+  const furnace = findLocalFurnace(db, payload.furnaceCode);
   const doc = { _id: genId(idPrefix), ...prepare(furnace, payload, ctx) };
   if (!doc.runId) {
     const run = findRunAt(db.runs, furnace, doc.bizDate, doc[field], doc.productCode);
@@ -234,7 +242,7 @@ module.exports = {
 
   async addOutputRecord(payload = {}) {
     return mutate("addOutputRecord", payload, (db, ctx) => {
-      const furnace = db.furnaces.find((f) => f.code === payload.furnaceCode);
+      const furnace = findLocalFurnace(db, payload.furnaceCode);
       const plan = prepareOutputCreation(furnace, payload, ctx);
       let runId = plan.initialRunId;
       if (plan.backfill) {
@@ -302,16 +310,17 @@ module.exports = {
         nowStr: ctx.nowStr,
         existingProducts: uniqueBy(db.products, "code"),
         existingStaff: uniqueBy(db.staff, "name"),
-        existingFurnaces: db.furnaces,
+        existingFurnaces: uniqueBy(db.furnaces, "code"),
       });
       const list = db[target.key];
       if (plan.kind === "reactivate" || plan.kind === "softRemove") {
         const hit = list.find((it) => it._id === plan.targetId);
-        if (hit) {
-          ctx.before={...hit};
-          Object.assign(hit,plan.patch);
-          ctx.auditResult={...hit};
+        if (!hit) {
+          throw new BusinessError(payload.entity === "furnace" ? "未找到对应窑炉" : "未找到对应配置项");
         }
+        ctx.before = { ...hit };
+        Object.assign(hit, plan.patch);
+        ctx.auditResult = { ...hit };
         return plan.result;
       }
       const _id = genId(target.prefix);

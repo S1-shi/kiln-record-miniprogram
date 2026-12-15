@@ -367,7 +367,20 @@ async function verifyProductionService() {
     const people = await Promise.all(["a", "b"].map((clientRequestId) =>
       call("manageMasterData", { entity: "staff", op: "add", item: { name: "新班长" }, clientRequestId }, "admin")));
     assert.equal(people[0].data._id, people[1].data._id);
-    console.log("[PASS] 燃气并发防重和版本检测，旧主键兼容，记录软删除归属校验，配置并发防重");
+
+    // 停炉窑炉并发开炉与移除：事务冲突后必须互斥，绝不能出现 active:false 且 status:running
+    const race = await Promise.all([
+      call("switchFurnaceState", { furnaceCode: "F6", actionType: "start", newProduct: "KO-7", expectedStateVersion: 0 }),
+      call("manageMasterData", { entity: "furnace", op: "remove", id: "F6" }, "admin"),
+    ]);
+    assert.equal(race.filter((r) => r.success).length, 1, "并发开炉与移除必须严格互斥");
+    const f6AfterRace = stub.table(C.FURNACES).get("F6");
+    assert(
+      (f6AfterRace.active !== false && f6AfterRace.status === "running") ||
+      (f6AfterRace.active === false && f6AfterRace.status === "stopped" && !f6AfterRace.currentRunId),
+      `并发开炉与移除后炉况应保持不变式: ${JSON.stringify(f6AfterRace)}`
+    );
+    console.log("[PASS] 燃气并发防重和版本检测，旧主键兼容，记录软删除归属校验，配置并发防重与开炉/移除互斥");
 
     const runId = activeF2()[0]._id;
     await stub.seed(C.FURNACES, [{ ...furnace2, _id: "old-duplicate-f2" }]);

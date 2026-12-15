@@ -19,12 +19,14 @@ Component({
   },
   methods: {
     onQuickRecord(e) {
+      if (this.properties.furnace && this.properties.furnace.active === false) return;
       this.triggerEvent("record", {
         furnaceCode: this.properties.furnace.furnaceCode,
         pluginId: e.currentTarget.dataset.pluginId,
       });
     },
     onSwitchState() {
+      if (this.properties.furnace && this.properties.furnace.active === false) return;
       this.triggerEvent("switch", {
         furnace: this.properties.furnace,
       });

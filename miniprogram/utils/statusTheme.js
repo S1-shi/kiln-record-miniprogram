@@ -27,20 +27,27 @@ function getStatusBadge(label) {
  */
 function resolveFurnaceVisual(furnace = {}) {
   const badges = [];
+  const isInactive = furnace.active === false;
   const isRunning = furnace.status === "running";
   const tempTag = (furnace.latestTemp && furnace.latestTemp.statusTag) || "";
   const tempBadge = getStatusBadge(tempTag);
 
   if (!isRunning) {
-    badges.push({ ...STATUS_STYLE_MAP["停炉"] });
+    badges.push(
+      isInactive
+        ? { text: "已移除", styleKey: "stopped", cardTone: "stopped" }
+        : { ...STATUS_STYLE_MAP["停炉"] }
+    );
     if (tempBadge && tempBadge.text !== "停炉") {
       badges.push(tempBadge);
     }
   } else if (tempBadge) {
     // 运行中若带有「堵 / 异常 / 转料 / 升温 / 降温 / 加料」等显式炉况，直接作为首要状态展示
     badges.push(tempBadge);
+    if (isInactive) badges.push({ text: "已移除", styleKey: "stopped", cardTone: "stopped" });
   } else {
     badges.push({ ...STATUS_STYLE_MAP["运行"] });
+    if (isInactive) badges.push({ text: "已移除", styleKey: "stopped", cardTone: "stopped" });
   }
 
   let cardTone = isRunning ? "running" : "stopped";

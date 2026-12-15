@@ -1,5 +1,5 @@
 const { COLLECTIONS } = require("../shared/constants");
-const { BusinessError, buildSwitchPlan, readBizDate } = require("../shared/domainRules");
+const { BusinessError, buildSwitchPlan, ensureFurnaceActive, readBizDate } = require("../shared/domainRules");
 const { normalizeBizDateTime } = require("../shared/date");
 const { findOne, readDoc } = require("../lib/db");
 const { runMutation } = require("../lib/mutation");
@@ -8,6 +8,7 @@ async function findFurnace(code) {
   if (typeof code !== "string" || !code) throw new BusinessError("请选择窑炉");
   const furnace = await findOne(COLLECTIONS.FURNACES, { code });
   if (!furnace) throw new BusinessError("未找到对应窑炉");
+  ensureFurnaceActive(furnace);
   return furnace;
 }
 

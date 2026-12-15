@@ -75,7 +75,7 @@
     <master-tag-card
       entity="furnace"
       title="窑炉与产线"
-      subtitle="{{furnaces.length}} 台"
+      subtitle="{{access.canManage ? furnaces.length + ' 台 · 点 × 移除' : furnaces.length + ' 台'}}"
       items="{{furnaces}}"
       label-key="name"
       removable="{{true}}"

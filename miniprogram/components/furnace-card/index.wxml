@@ -22,14 +22,14 @@
     </view>
   </view>
 
-  <view class="fc-actions">
+  <view class="fc-actions" wx:if="{{furnace.active !== false && (quickActions.length || canSwitch)}}">
     <block wx:for="{{quickActions}}" wx:key="pluginId">
       <view
         class="fc-action {{item.primary ? 'fc-action--primary' : ''}}"
         data-plugin-id="{{item.pluginId}}"
         bindtap="onQuickRecord"
       >{{item.label}}</view>
-      <view class="fc-divider"></view>
+      <view class="fc-divider" wx:if="{{canSwitch || index < quickActions.length - 1}}"></view>
     </block>
     <view class="fc-action" wx:if="{{canSwitch}}" bindtap="onSwitchState">转料 / 状态</view>
   </view>

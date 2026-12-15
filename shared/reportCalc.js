@@ -225,6 +225,7 @@ function buildDailyReport({
       furnaceCode: furnace.code,
       furnaceName: furnace.name,
       category: furnace.category || "production",
+      active: furnace.active !== false,
       status: status || "stopped",
       stateVersion: isCurrent ? furnace.stateVersion || 0 : 0,
       currentProduct: currentProduct || "",
