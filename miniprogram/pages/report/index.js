@@ -108,6 +108,7 @@ Page({
   },
 
   excel() {
+    if (!this.data.ready || this.data.report.bizDate !== this.data.bizDate) return;
     const x=require("../../utils/xlsx");
     try { x.share("生产日报_"+this.data.bizDate,x.daily(this.data.report)); }
     catch(e) { ui.toast(e.message); }

@@ -87,7 +87,9 @@ function monthly(r) {
 function share(name,data,ext="xlsx") {
   if (!wx.shareFileMessage) throw new Error("当前微信不支持文件转发");
   const filePath=wx.env.USER_DATA_PATH+"/report."+ext;
-  wx.getFileSystemManager().writeFileSync(filePath,data,ext==="json"?"utf8":undefined);
+  const fs=wx.getFileSystemManager();
+  if (ext==="json") fs.writeFileSync(filePath,data,"utf8");
+  else fs.writeFileSync(filePath,data);
   wx.shareFileMessage({filePath,fileName:name+"."+ext,fail:e=>{
     if (!/cancel/i.test(e.errMsg || "")) wx.showToast({title:"文件转发失败",icon:"none"});
   }});
