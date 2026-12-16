@@ -202,4 +202,61 @@ describe("数据脱敏与模块设置", () => {
     assert.equal(res.success, false);
     assert.equal(res.code, "FORBIDDEN");
   });
+
+  test("停用模块后服务端拒绝对应记录写入，但不阻塞炉况切换与产量自动开炉", async () => {
+    const svc = await bootSeeded("u-admin", { "u-admin": "admin", "u-op1": "operator" });
+    svc.setClock("2026-12-14T02:00:00Z");
+
+    assert.equal((await svc.call("setPluginEnabled", { id: "temp", enabled: false })).success, true);
+    assert.equal((await svc.call("setPluginEnabled", { id: "event", enabled: false })).success, true);
+    assert.equal((await svc.call("setPluginEnabled", { id: "energy", enabled: false })).success, true);
+
+    svc.setOpenId("u-op1");
+    const blockedTemp = await svc.call("addTempRecord", { furnaceCode: "F1", actualTemp: 1050 });
+    assert.equal(blockedTemp.success, false);
+    assert.equal(blockedTemp.code, "PLUGIN_DISABLED");
+
+    const blockedEvent = await svc.call("addProcessEvent", { furnaceCode: "F1", eventType: "加料" });
+    assert.equal(blockedEvent.success, false);
+    assert.equal(blockedEvent.code, "PLUGIN_DISABLED");
+
+    const blockedEnergy = await svc.call("saveEnergyRecord", { bizDate: BIZ_DATE, shift: "day", gasM3: 100 });
+    assert.equal(blockedEnergy.success, false);
+    assert.equal(blockedEnergy.code, "PLUGIN_DISABLED");
+
+    // 停用工艺事件插件不应阻塞产量自动开炉与看板切态
+    const outputOk = await svc.call("addOutputRecord", {
+      furnaceCode: "F2", productCode: "H-106", weightKg: 100, timeStr: "09:50",
+    });
+    assert.equal(outputOk.success, true, outputOk.errMsg);
+
+    const switchOk = await svc.call("switchFurnaceState", {
+      furnaceCode: "F2", actionType: "stop", expectedStateVersion: 1,
+    });
+    assert.equal(switchOk.success, true, switchOk.errMsg);
+
+    // 重新启用后恢复写入
+    svc.setOpenId("u-admin");
+    assert.equal((await svc.call("setPluginEnabled", { id: "temp", enabled: true })).success, true);
+    svc.setOpenId("u-op1");
+    const allowedTemp = await svc.call("addTempRecord", { furnaceCode: "F1", actualTemp: 1050 });
+    assert.equal(allowedTemp.success, true, allowedTemp.errMsg);
+  });
+
+  test("台账操作拒绝未来业务日期，员工授权省略可选 team 正常通过", async () => {
+    const svc = await bootSeeded("u-admin", { "u-admin": "admin", "u-op1": "operator" });
+    svc.setClock("2026-12-14T02:00:00Z");
+
+    const futureCost = await svc.call("operate", {
+      op: "cost", bizDate: "2026-12-15", category: "电费", amount: 100, note: "测试",
+    });
+    assert.equal(futureCost.success, false);
+    assert.match(futureCost.errMsg, /日期/);
+
+    const empNoTeam = await svc.call("operate", {
+      op: "employee", openId: "u-new-worker", name: "王五", role: "operator", active: "启用", revision: 0,
+    });
+    assert.equal(empNoTeam.success, true, empNoTeam.errMsg);
+    assert.equal(empNoTeam.data.team, "");
+  });
 });

@@ -14,6 +14,13 @@ const { runMutation } = require("../lib/mutation");
 const { fetchRunsForDate } = require("../lib/productionRuns");
 const { applySwitch, findFurnace, readCurrentRun } = require("./furnace");
 
+async function ensurePluginEnabled(transaction, pluginId) {
+  const settings = await readDoc(transaction, COLLECTIONS.SETTINGS, "plugins");
+  if (settings?.overrides?.[pluginId] === false) {
+    throw new BusinessError("该录入模块已停用，请刷新页面", "PLUGIN_DISABLED");
+  }
+}
+
 async function insert(transaction, collection, doc) {
   const { _id } = await transaction.collection(collection).add({ data: doc });
   return { _id, ...doc };
@@ -44,9 +51,10 @@ async function addOutputRecord(payload, actor) {
   });
 }
 
-async function addFurnaceRecord(action, collection, prepare, timeField, payload, actor) {
+async function addFurnaceRecord(action, pluginId, collection, prepare, timeField, payload, actor) {
   const initial = await findFurnace(payload.furnaceCode);
   return runMutation(action, payload, actor, async (transaction, ctx) => {
+    await ensurePluginEnabled(transaction, pluginId);
     const furnace = await readDoc(transaction, COLLECTIONS.FURNACES, initial._id);
     const doc = prepare(furnace, payload, ctx);
     if (doc.runId) await readCurrentRun(transaction, furnace);
@@ -62,15 +70,16 @@ async function addFurnaceRecord(action, collection, prepare, timeField, payload,
 }
 
 function addTempRecord(payload, actor) {
-  return addFurnaceRecord("addTempRecord", COLLECTIONS.TEMPERATURES, prepareTempCreation, "measuredAt", payload, actor);
+  return addFurnaceRecord("addTempRecord", "temp", COLLECTIONS.TEMPERATURES, prepareTempCreation, "measuredAt", payload, actor);
 }
 
 function addProcessEvent(payload, actor) {
-  return addFurnaceRecord("addProcessEvent", COLLECTIONS.EVENTS, prepareEventCreation, "eventTime", payload, actor);
+  return addFurnaceRecord("addProcessEvent", "event", COLLECTIONS.EVENTS, prepareEventCreation, "eventTime", payload, actor);
 }
 
 async function saveEnergyRecord(payload, actor) {
   return runMutation("saveEnergyRecord", payload, actor, async (transaction, ctx) => {
+    await ensurePluginEnabled(transaction, "energy");
     const { bizDate, shift, data } = prepareEnergyUpsert(payload, ctx);
     const key = `${bizDate}_${shift}`;
     const canonical = await readDoc(transaction, COLLECTIONS.ENERGIES, key);

@@ -341,7 +341,7 @@ Page({
         await this.loadContext();
       } catch (err) {
         if (err.code === "STALE_SHIFT") this.syncClock();
-        if (["STALE_FURNACE", "FURNACE_INACTIVE", "STALE_ENERGY", "STALE_SHIFT"].includes(err.code)) {
+        if (["STALE_FURNACE", "FURNACE_INACTIVE", "STALE_ENERGY", "STALE_SHIFT", "PLUGIN_DISABLED"].includes(err.code)) {
           await this.loadContext();
           if (err.code === "STALE_ENERGY") this.setData({ formResetToken: this.data.formResetToken + 1 });
         }

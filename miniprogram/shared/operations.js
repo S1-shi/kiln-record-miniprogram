@@ -50,7 +50,9 @@ function work(kind) {
 }
 
 async function create(store, kind, p, ctx, fields, id) {
-  const data = { kind, bizDate:readBizDate(p.bizDate,ctx.bizDate), revision:1,
+  const bizDate = readBizDate(p.bizDate, ctx.bizDate);
+  check(!ctx.bizDate || bizDate <= ctx.bizDate, "业务日期不能晚于今天");
+  const data = { kind, bizDate, revision:1,
     owner:ctx.operatorOpenId, createdAt:ctx.nowStr, createdAtMs:ctx.nowMs, ...fields };
   if (!id) return store.add(C.WORK,data);
   version(await store.get(C.WORK,id), {revision:0});
@@ -359,7 +361,7 @@ const commands = {
     ctx.before = old && { ...old };
     const { _id, ...previous } = old || {};
     return store.put(C.USERS, id, { ...previous, role:p.role, active:p.active === "启用",
-      name:text(p.name,30), team:text(p.team,40,false), revision:p.revision+1, updatedAt:ctx.nowStr });
+      name:text(p.name,30), team:text(p.team ?? "",40,false), revision:p.revision+1, updatedAt:ctx.nowStr });
   },
 };
 
