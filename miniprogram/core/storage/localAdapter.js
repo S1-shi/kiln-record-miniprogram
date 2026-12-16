@@ -1,6 +1,6 @@
 const { COLLECTIONS } = require("../../shared/constants");
 const { inferEast8BizDateAndShift, nowEast8Str, todayEast8BizDate } = require("../../shared/date");
-const { buildDailyReport, buildRecordHints, buildReportCsv, displayRecord } = require("../../shared/reportCalc");
+const { buildDailyReport, buildRecordHints, displayRecord } = require("../../shared/reportCalc");
 const { stateEvent, findRunAt, selectEnergyRecord, uniqueBy } = require("../../shared/recordData");
 const {
   BusinessError,
@@ -336,9 +336,5 @@ module.exports = {
       list.push({ _id, ...plan.doc });
       return plan.buildResult(_id);
     });
-  },
-
-  async exportDailyCsv(bizDate, exportType = "daily") {
-    return buildReportCsv(await this.getDailyReport(bizDate), exportType);
   },
 };

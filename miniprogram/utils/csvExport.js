@@ -52,6 +52,5 @@ async function exportAndShareCsv(report, exportType = "daily") {
 }
 
 module.exports = {
-  copyCsvToClipboard,
   exportAndShareCsv,
 };

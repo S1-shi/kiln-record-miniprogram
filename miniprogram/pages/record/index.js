@@ -83,7 +83,7 @@ Page({
         }
       }
       if (intent.furnaceCode) patch.furnaceCode = intent.furnaceCode;
-      const targetPluginId = intent.pluginId || intent.tab;
+      const targetPluginId = intent.pluginId;
       if (targetPluginId && registry.isEnabled(targetPluginId)) {
         patch.activePluginId = targetPluginId;
         patch.activePlugin = registry.get(targetPluginId);

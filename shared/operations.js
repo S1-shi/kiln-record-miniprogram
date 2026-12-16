@@ -391,4 +391,4 @@ async function execute(store, p, actor, ctx) {
   return publicResult;
 }
 
-module.exports = { query, execute, auditEntry, check, text, key, version, number, requireManager };
+module.exports = { query, execute, auditEntry, check, requireManager };

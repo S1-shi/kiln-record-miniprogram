@@ -174,6 +174,7 @@ async function verifyDomainAndPluginBehavior() {
 
   const { COLLECTIONS } = require("../miniprogram/shared/constants");
   const { inferEast8BizDateAndShift, composeBizDateTime } = require("../miniprogram/shared/date");
+  const { buildReportCsv } = require("../miniprogram/shared/reportCalc");
   const localAdapter = require("../miniprogram/core/storage/localAdapter");
   const { registerBuiltinPlugins, registry } = require("../miniprogram/plugins/index");
   const { buildDailyActivities } = require("../miniprogram/utils/activityFeed");
@@ -265,7 +266,7 @@ async function verifyDomainAndPluginBehavior() {
   );
 
   // CSV 导出校验
-  const dailyCsv = await localAdapter.exportDailyCsv(bizDate, "daily");
+  const dailyCsv = buildReportCsv(afterOutReport, "daily");
   assert(dailyCsv.csvContent.includes("白班合计(kg)") && dailyCsv.csvContent.includes("工艺事件与备注"));
 
   // 3. 插件注册中心热插拔与扩展钩子验证

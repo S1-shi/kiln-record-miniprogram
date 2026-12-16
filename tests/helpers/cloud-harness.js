@@ -294,4 +294,4 @@ function bootService(options = {}) {
   };
 }
 
-module.exports = { bootService, createMemoryDb, DEFAULT_NOW };
+module.exports = { bootService, DEFAULT_NOW };

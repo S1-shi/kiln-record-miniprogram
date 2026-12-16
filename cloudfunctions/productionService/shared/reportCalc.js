@@ -431,5 +431,4 @@ module.exports = {
   buildReportCsv,
   displayRecord,
   generateDailyCsv,
-  generateTempCsv,
 };

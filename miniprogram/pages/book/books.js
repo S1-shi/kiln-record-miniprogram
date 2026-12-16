@@ -122,4 +122,4 @@ function permitted(access, spec) {
   return !!access.role;
 }
 
-module.exports = { books, field, permitted };
+module.exports = { books, permitted };
