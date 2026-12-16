@@ -49,7 +49,11 @@ async function fillDashboardTemperatures(report, actor) {
     for (const row of rows) {
       const item = displayRecord(row, "measuredAt", actor);
       const current = latest.get(row.furnaceCode);
-      if (!current || item.measuredAt >= current.measuredAt) latest.set(row.furnaceCode, item);
+      const isNewer = !current ||
+        (item.measuredAt || "").localeCompare(current.measuredAt || "") > 0 ||
+        (item.measuredAt === current.measuredAt &&
+          ((item.createdAtMs || 0) - (current.createdAtMs || 0) || (item._id || "").localeCompare(current._id || "")) > 0);
+      if (isNewer) latest.set(row.furnaceCode, item);
     }
   }
   for (const row of report.furnaceReports) {

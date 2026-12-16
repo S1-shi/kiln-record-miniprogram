@@ -210,7 +210,9 @@ module.exports = {
     if (dashboard) {
       const history = db.temperatures.filter((row) => !row.deleted && row.bizDate < targetDate)
         .map((row) => displayRecord(row, "measuredAt", DEMO_ACTOR))
-        .sort((a, b) => b.measuredAt.localeCompare(a.measuredAt));
+        .sort((a, b) => (b.measuredAt || "").localeCompare(a.measuredAt || "") ||
+          (b.createdAtMs || 0) - (a.createdAtMs || 0) ||
+          (b._id || "").localeCompare(a._id || ""));
       for (const row of report.furnaceReports) {
         if (!row.latestTemp) row.latestTemp = history.find((t) => t.furnaceCode === row.furnaceCode) || null;
       }
@@ -292,7 +294,14 @@ module.exports = {
       if (!row) throw new BusinessError("未找到该记录");
       ctx.before = { ...row };
       if (stateEvent(row)) throw new BusinessError("炉况变更不可单独撤销");
-      if (!row.deleted) Object.assign(row, { deleted: true, deletedAt: ctx.nowStr, revision: (row.revision || 0) + 1 });
+      if (!row.deleted) {
+        const patch = { deleted: true, deletedAt: ctx.nowStr, revision: (row.revision || 0) + 1 };
+        if (collection === COLLECTIONS.ENERGIES) {
+          patch.updatedAt = ctx.nowStr;
+          patch.updatedAtMs = ctx.nowMs;
+        }
+        Object.assign(row, patch);
+      }
       return { deleted: true, id };
     });
   },
