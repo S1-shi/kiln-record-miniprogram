@@ -121,15 +121,17 @@ function buildSwitchPlan(furnace, payload = {}, ctx = {}) {
   const bizDate = readBizDate(payload.bizDate, ctx.bizDate);
   if (bizDate !== ctx.bizDate) throw new BusinessError("请切换到当前生产日后调整炉况");
   verifyFurnaceRevision(furnace, payload.expectedStateVersion);
-  const shift = readShift(payload.shift, ctx.shift);
   const eventTime = recordTime(bizDate, payload, "eventTime", ctx);
+  const shift = shiftAt(eventTime, payload.shift);
   if (isBackfill(furnace, bizDate, eventTime, ctx)) {
     throw new BusinessError("发生时间早于当前炉况，请刷新后确认", "STALE_FURNACE");
   }
   const nowStr = ctx.nowStr || eventTime;
   const nowMs = ctx.nowMs || Date.now();
   const operatorOpenId = ctx.operatorOpenId || "";
-  const oldProduct = furnace.currentProduct || "";
+  const isRunning = furnace.status === "running" || Boolean(furnace.currentRunId);
+  const hasActiveRun = furnace.status === "running" && Boolean(furnace.currentRunId);
+  const oldProduct = isRunning ? furnace.currentProduct || "" : "";
   const statePatch = {
     updatedAt: nowStr,
     stateChangedAt: eventTime,
@@ -144,6 +146,7 @@ function buildSwitchPlan(furnace, payload = {}, ctx = {}) {
     : null;
 
   if (payload.actionType === "stop") {
+    if (!isRunning) throw new BusinessError("当前窑炉已处于停炉状态");
     return {
       mode: "stop",
       finishRunPatch,
@@ -175,8 +178,15 @@ function buildSwitchPlan(furnace, payload = {}, ctx = {}) {
 
   const targetProduct = readText(payload.newProduct);
   if (!targetProduct) throw new BusinessError("请填写或选择新产品型号");
+  if (payload.actionType === "start" && hasActiveRun) {
+    throw new BusinessError("当前窑炉已在运行中，如需更换产品请执行转料");
+  }
+  if (payload.actionType === "switch" && hasActiveRun && oldProduct === targetProduct) {
+    throw new BusinessError(`当前窑炉已在生产 ${targetProduct}，无需重复转料`);
+  }
 
-  const isSwitch = payload.actionType === "switch" || Boolean(oldProduct && oldProduct !== targetProduct);
+  // 停炉窑炉收到旧客户端 actionType="switch" 时仍按真实炉况推导为「开炉」，避免虚增转料次数。
+  const isSwitch = Boolean(isRunning && oldProduct && oldProduct !== targetProduct);
   const newRunDoc = {
     furnaceCode: furnace.code,
     productCode: targetProduct,
@@ -249,7 +259,7 @@ function prepareOutputCreation(furnace, payload = {}, ctx = {}) {
     autoSwitchPayload: needsAutoSwitch
       ? {
           furnaceCode: furnace.code,
-          actionType: furnace.currentProduct && furnace.currentProduct !== productCode ? "switch" : "start",
+          actionType: (furnace.status === "running" || furnace.currentRunId) && furnace.currentProduct && furnace.currentProduct !== productCode ? "switch" : "start",
           newProduct: productCode,
           bizDate,
           shift,

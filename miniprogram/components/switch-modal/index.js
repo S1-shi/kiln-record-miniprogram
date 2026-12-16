@@ -1,5 +1,11 @@
 const ui = require("../../utils/ui");
 
+const RUNNING_OPTIONS = [
+  { label: "转料新产品", value: "switch" },
+  { label: "停炉结束当前批次", value: "stop" },
+];
+const STOPPED_OPTIONS = [{ label: "开炉生产", value: "start" }];
+
 Component({
   options: { styleIsolation: "apply-shared" },
   properties: {
@@ -12,15 +18,18 @@ Component({
     actionType: "switch",
     newProduct: "",
     detail: "",
-    actionOptions: [
-      { label: "转料 / 开产新产品", value: "switch" },
-      { label: "停炉结束当前批次", value: "stop" },
-    ],
+    actionOptions: RUNNING_OPTIONS,
   },
   observers: {
-    visible(val) {
+    "visible, furnace"(val, furnace) {
       if (val) {
-        this.setData({ actionType: "switch", newProduct: "", detail: "" });
+        const isRunning = Boolean(furnace && furnace.status === "running");
+        this.setData({
+          actionType: isRunning ? "switch" : "start",
+          actionOptions: isRunning ? RUNNING_OPTIONS : STOPPED_OPTIONS,
+          newProduct: "",
+          detail: "",
+        });
       }
     },
   },
