@@ -1,6 +1,6 @@
 const { COLLECTIONS } = require("../../shared/constants");
 const { inferEast8BizDateAndShift, nowEast8Str, todayEast8BizDate } = require("../../shared/date");
-const { buildDailyReport, buildRecordHints, buildReportCsv, displayRecord } = require("../../shared/reportCalc");
+const { buildDailyReport, buildRecordHints, displayRecord } = require("../../shared/reportCalc");
 const { stateEvent, findRunAt, selectEnergyRecord, uniqueBy } = require("../../shared/recordData");
 const {
   BusinessError,
@@ -15,6 +15,7 @@ const {
   verifyEnergyRevision,
 } = require("../../shared/domainRules");
 const { createSeedDatabase } = require("./seedData");
+const registry = require("../pluginRegistry");
 
 const STORAGE_KEY = "kiln_tracker_local_db_v1";
 const DEMO_ACTOR = { demo:true, openId:"demo", role: "admin", canManage: true, canWrite: true };
@@ -58,6 +59,13 @@ function createLocalContext() {
 const ops = require("../../shared/operations");
 const C = COLLECTIONS;
 const tables = { ...COLLECTION_KEY_MAP, [C.FURNACES]: "furnaces", [C.RUNS]: "runs" };
+
+// 停用仅暂停新增/覆盖录入；历史记录的 correct/revoke 与 deleteRecord 仍保留审计纠错能力。
+function ensureLocalEntryEnabled(pluginId) {
+  if (registry.getOverride(pluginId) === false) {
+    throw new BusinessError("该录入模块已停用，请刷新页面", "PLUGIN_DISABLED");
+  }
+}
 
 function localStore(db) {
   const rows = (col) => db[tables[col] || col] || (db[tables[col] || col] = []);
@@ -210,7 +218,9 @@ module.exports = {
     if (dashboard) {
       const history = db.temperatures.filter((row) => !row.deleted && row.bizDate < targetDate)
         .map((row) => displayRecord(row, "measuredAt", DEMO_ACTOR))
-        .sort((a, b) => b.measuredAt.localeCompare(a.measuredAt));
+        .sort((a, b) => (b.measuredAt || "").localeCompare(a.measuredAt || "") ||
+          (b.createdAtMs || 0) - (a.createdAtMs || 0) ||
+          (b._id || "").localeCompare(a._id || ""));
       for (const row of report.furnaceReports) {
         if (!row.latestTemp) row.latestTemp = history.find((t) => t.furnaceCode === row.furnaceCode) || null;
       }
@@ -258,13 +268,17 @@ module.exports = {
   },
 
   async addTempRecord(payload = {}) {
-    return mutate("addTempRecord", payload, (db, ctx) =>
-      addFurnaceRecord(db, ctx, prepareTempCreation, payload, "temperatures", "measuredAt", "tmp"));
+    return mutate("addTempRecord", payload, (db, ctx) => {
+      ensureLocalEntryEnabled("temp");
+      return addFurnaceRecord(db, ctx, prepareTempCreation, payload, "temperatures", "measuredAt", "tmp");
+    });
   },
 
   async addProcessEvent(payload = {}) {
-    return mutate("addProcessEvent", payload, (db, ctx) =>
-      addFurnaceRecord(db, ctx, prepareEventCreation, payload, "events", "eventTime", "evt"));
+    return mutate("addProcessEvent", payload, (db, ctx) => {
+      ensureLocalEntryEnabled("event");
+      return addFurnaceRecord(db, ctx, prepareEventCreation, payload, "events", "eventTime", "evt");
+    });
   },
 
   async switchFurnaceState(payload = {}) {
@@ -273,6 +287,7 @@ module.exports = {
 
   async saveEnergyRecord(payload = {}) {
     return mutate("saveEnergyRecord", payload, (db, ctx) => {
+      ensureLocalEntryEnabled("energy");
       const { bizDate, shift, data } = prepareEnergyUpsert(payload, ctx);
       const existing = selectEnergyRecord(db.energies.filter((row) => row.bizDate === bizDate && row.shift === shift));
       ctx.before = existing && { ...existing };
@@ -292,7 +307,14 @@ module.exports = {
       if (!row) throw new BusinessError("未找到该记录");
       ctx.before = { ...row };
       if (stateEvent(row)) throw new BusinessError("炉况变更不可单独撤销");
-      if (!row.deleted) Object.assign(row, { deleted: true, deletedAt: ctx.nowStr, revision: (row.revision || 0) + 1 });
+      if (!row.deleted) {
+        const patch = { deleted: true, deletedAt: ctx.nowStr, revision: (row.revision || 0) + 1 };
+        if (collection === COLLECTIONS.ENERGIES) {
+          patch.updatedAt = ctx.nowStr;
+          patch.updatedAtMs = ctx.nowMs;
+        }
+        Object.assign(row, patch);
+      }
       return { deleted: true, id };
     });
   },
@@ -327,9 +349,5 @@ module.exports = {
       list.push({ _id, ...plan.doc });
       return plan.buildResult(_id);
     });
-  },
-
-  async exportDailyCsv(bizDate, exportType = "daily") {
-    return buildReportCsv(await this.getDailyReport(bizDate), exportType);
   },
 };

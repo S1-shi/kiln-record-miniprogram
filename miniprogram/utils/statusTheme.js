@@ -61,7 +61,6 @@ function resolveFurnaceVisual(furnace = {}) {
 }
 
 module.exports = {
-  STATUS_STYLE_MAP,
   getStatusBadge,
   resolveFurnaceVisual,
 };

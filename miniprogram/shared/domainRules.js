@@ -1,9 +1,11 @@
 // AUTO-SYNCED SHARED MODULE — 请仅修改仓库根目录 shared/domainRules.js，并运行 pwsh ./scripts/sync-shared.ps1
 
-const { DELETABLE_COLLECTIONS, SHIFTS } = require("./constants");
+const { DELETABLE_COLLECTIONS, EVENT_TYPES, SHIFTS, TEMP_STATUS_TAGS } = require("./constants");
 const { composeBizDateTime, isBizDate, isTime, normalizeBizDateTime } = require("./date");
 const { roundNumber } = require("./reportCalc");
 const { energyRevision } = require("./recordData");
+
+const ALLOWED_EVENT_TYPES = [...EVENT_TYPES, "开炉"];
 
 class BusinessError extends Error {
   constructor(message, code = "INVALID_INPUT") {
@@ -12,10 +14,21 @@ class BusinessError extends Error {
   }
 }
 
-function readText(value, fallback = "") {
+function readText(value, fallback = "", max = 200) {
   if (value === undefined || value === null || value === "") return fallback;
   if (typeof value !== "string") throw new BusinessError("请输入有效的文本");
-  return value.trim();
+  const trimmed = value.trim();
+  if (trimmed.length > max) throw new BusinessError(`文本长度不能超过 ${max} 个字符`);
+  return trimmed || fallback;
+}
+
+function readExtraParam(value) {
+  if (value === undefined || value === null || value === "") return "";
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new BusinessError("请输入有效的附加参数");
+    return readText(String(value), "", 60);
+  }
+  return readText(value, "", 60);
 }
 
 function readBizDate(value, fallback) {
@@ -121,15 +134,18 @@ function buildSwitchPlan(furnace, payload = {}, ctx = {}) {
   const bizDate = readBizDate(payload.bizDate, ctx.bizDate);
   if (bizDate !== ctx.bizDate) throw new BusinessError("请切换到当前生产日后调整炉况");
   verifyFurnaceRevision(furnace, payload.expectedStateVersion);
-  const shift = readShift(payload.shift, ctx.shift);
   const eventTime = recordTime(bizDate, payload, "eventTime", ctx);
+  const shift = shiftAt(eventTime, payload.shift);
   if (isBackfill(furnace, bizDate, eventTime, ctx)) {
     throw new BusinessError("发生时间早于当前炉况，请刷新后确认", "STALE_FURNACE");
   }
   const nowStr = ctx.nowStr || eventTime;
   const nowMs = ctx.nowMs || Date.now();
   const operatorOpenId = ctx.operatorOpenId || "";
-  const oldProduct = furnace.currentProduct || "";
+  const detail = readText(payload.detail, "", 200);
+  const isRunning = furnace.status === "running" || Boolean(furnace.currentRunId);
+  const hasActiveRun = furnace.status === "running" && Boolean(furnace.currentRunId);
+  const oldProduct = isRunning ? furnace.currentProduct || "" : "";
   const statePatch = {
     updatedAt: nowStr,
     stateChangedAt: eventTime,
@@ -144,6 +160,7 @@ function buildSwitchPlan(furnace, payload = {}, ctx = {}) {
     : null;
 
   if (payload.actionType === "stop") {
+    if (!isRunning) throw new BusinessError("当前窑炉已处于停炉状态");
     return {
       mode: "stop",
       finishRunPatch,
@@ -164,7 +181,7 @@ function buildSwitchPlan(furnace, payload = {}, ctx = {}) {
         stateChange: true,
         eventType: "停炉",
         eventTime,
-        detail: readText(payload.detail) || (oldProduct ? `结束 ${oldProduct} 生产并停炉` : "停炉"),
+        detail: detail || (oldProduct ? `结束 ${oldProduct} 生产并停炉` : "停炉"),
         operatorOpenId,
         createdAt: nowStr,
         createdAtMs: nowMs,
@@ -173,10 +190,17 @@ function buildSwitchPlan(furnace, payload = {}, ctx = {}) {
     };
   }
 
-  const targetProduct = readText(payload.newProduct);
+  const targetProduct = readText(payload.newProduct, "", 40);
   if (!targetProduct) throw new BusinessError("请填写或选择新产品型号");
+  if (payload.actionType === "start" && hasActiveRun) {
+    throw new BusinessError("当前窑炉已在运行中，如需更换产品请执行转料");
+  }
+  if (payload.actionType === "switch" && hasActiveRun && oldProduct === targetProduct) {
+    throw new BusinessError(`当前窑炉已在生产 ${targetProduct}，无需重复转料`);
+  }
 
-  const isSwitch = payload.actionType === "switch" || Boolean(oldProduct && oldProduct !== targetProduct);
+  // 停炉窑炉收到旧客户端 actionType="switch" 时仍按真实炉况推导为「开炉」，避免虚增转料次数。
+  const isSwitch = Boolean(isRunning && oldProduct && oldProduct !== targetProduct);
   const newRunDoc = {
     furnaceCode: furnace.code,
     productCode: targetProduct,
@@ -210,7 +234,7 @@ function buildSwitchPlan(furnace, payload = {}, ctx = {}) {
       eventType: isSwitch ? "转料" : "开炉",
       eventTime,
       detail:
-        readText(payload.detail) ||
+        detail ||
         (isSwitch ? `${oldProduct || "空炉"} -> ${targetProduct}` : `开产 ${targetProduct}`),
       operatorOpenId,
       createdAt: nowStr,
@@ -235,12 +259,15 @@ function prepareOutputCreation(furnace, payload = {}, ctx = {}) {
   const recordedAt = recordTime(bizDate, payload, "recordedAt", ctx);
   const shift = shiftAt(recordedAt, payload.shift);
   const backfill = isBackfill(furnace, bizDate, recordedAt, ctx);
-  const productCode = readText(payload.productCode) || (backfill ? "" : furnace.currentProduct);
+  const productCode = readText(payload.productCode, "", 40) || (backfill ? "" : furnace.currentProduct);
   if (!productCode) throw new BusinessError("请先指定产品型号");
+  const leaderName = readText(payload.leaderName, "", 40);
+  const note = readText(payload.note, "", 200);
   const initialRunId = backfill ? "" : furnace.currentRunId || "";
   const needsAutoSwitch = !backfill &&
     (!initialRunId || furnace.currentProduct !== productCode || furnace.status !== "running");
   if (needsAutoSwitch) verifyFurnaceRevision(furnace, payload.expectedStateVersion);
+  const hasActiveRun = furnace.status === "running" && Boolean(furnace.currentRunId);
 
   return {
     backfill, bizDate, productCode, recordedAt,
@@ -249,7 +276,8 @@ function prepareOutputCreation(furnace, payload = {}, ctx = {}) {
     autoSwitchPayload: needsAutoSwitch
       ? {
           furnaceCode: furnace.code,
-          actionType: furnace.currentProduct && furnace.currentProduct !== productCode ? "switch" : "start",
+          // 已绑定当前批次的运行中窑炉只能走 switch 入口；旧产品缺失时由 buildSwitchPlan 内部按开炉处理。
+          actionType: hasActiveRun ? "switch" : "start",
           newProduct: productCode,
           bizDate,
           shift,
@@ -260,13 +288,13 @@ function prepareOutputCreation(furnace, payload = {}, ctx = {}) {
     buildDoc: (runId) => ({
       bizDate,
       shift,
-      leaderName: readText(payload.leaderName),
+      leaderName,
       furnaceCode: furnace.code,
       furnaceName: furnace.name,
       runId,
       productCode,
       weightKg,
-      note: readText(payload.note),
+      note,
       recordedAt,
       operatorOpenId: ctx.operatorOpenId || "",
       createdAt: ctx.nowStr || recordedAt,
@@ -281,7 +309,7 @@ function prepareOutputCreation(furnace, payload = {}, ctx = {}) {
 function checkBatch(furnace, payload, backfill) {
   if (backfill) return;
   verifyFurnaceRevision(furnace, payload.expectedStateVersion);
-  const product = readText(payload.productCode);
+  const product = readText(payload.productCode, "", 40);
   if (furnace.currentRunId && product && product !== furnace.currentProduct) {
     throw new BusinessError("型号与在产批次不一致，请核对炉况", "STALE_FURNACE");
   }
@@ -303,19 +331,23 @@ function prepareTempCreation(furnace, payload = {}, ctx = {}) {
   const measuredAt = recordTime(bizDate, payload, "measuredAt", ctx);
   const backfill = isBackfill(furnace, bizDate, measuredAt, ctx);
   checkBatch(furnace, payload, backfill);
+  const statusTag = readText(payload.statusTag, "正常", 20);
+  if (!TEMP_STATUS_TAGS.includes(statusTag)) {
+    throw new BusinessError("请选择有效的炉况标签");
+  }
   return {
     bizDate,
-    furnaceCode: payload.furnaceCode,
+    furnaceCode: furnace.code,
     furnaceName: furnace.name,
     runId: backfill ? "" : furnace.currentRunId || "",
-    productCode: readText(payload.productCode) || (backfill ? "" : furnace.currentProduct || ""),
+    productCode: readText(payload.productCode, "", 40) || (backfill ? "" : furnace.currentProduct || ""),
     measuredAt,
     actualTemp,
     furnaceTemp,
     avgFurnaceTemp,
-    extraParam: (payload.extraParam ?? "").toString().trim(),
-    statusTag: readText(payload.statusTag, "正常"),
-    note: readText(payload.note),
+    extraParam: readExtraParam(payload.extraParam),
+    statusTag,
+    note: readText(payload.note, "", 200),
     operatorOpenId: ctx.operatorOpenId || "",
     createdAt: ctx.nowStr || measuredAt,
     createdAtMs: ctx.nowMs || Date.now(),
@@ -326,9 +358,12 @@ function prepareTempCreation(furnace, payload = {}, ctx = {}) {
  * 校验并构建工艺事件记录
  */
 function prepareEventCreation(furnace, payload = {}, ctx = {}) {
-  const eventType = readText(payload.eventType);
+  const eventType = readText(payload.eventType, "", 20);
   if (!furnace || !eventType) {
     throw new BusinessError("请选择窑炉和事件类型");
+  }
+  if (!ALLOWED_EVENT_TYPES.includes(eventType)) {
+    throw new BusinessError("请选择有效的事件类型");
   }
   ensureFurnaceActive(furnace);
 
@@ -342,13 +377,13 @@ function prepareEventCreation(furnace, payload = {}, ctx = {}) {
     historyOnly,
     bizDate,
     shift: shiftAt(eventTime, payload.shift),
-    furnaceCode: payload.furnaceCode,
+    furnaceCode: furnace.code,
     furnaceName: furnace.name,
     runId: backfill ? "" : furnace.currentRunId || "",
-    productCode: readText(payload.productCode) || (backfill ? "" : furnace.currentProduct || ""),
+    productCode: readText(payload.productCode, "", 40) || (backfill ? "" : furnace.currentProduct || ""),
     eventType,
     eventTime,
-    detail: readText(payload.detail),
+    detail: readText(payload.detail, "", 200),
     operatorOpenId: ctx.operatorOpenId || "",
     createdAt: ctx.nowStr || eventTime,
     createdAtMs: ctx.nowMs || Date.now(),
@@ -373,11 +408,11 @@ function prepareEnergyUpsert(payload = {}, ctx = {}) {
     data: {
       bizDate,
       shift,
-      leaderName: readText(payload.leaderName),
+      leaderName: readText(payload.leaderName, "", 40),
       gasM3,
       meterStart: parseOptionalNumber(payload.meterStart, 2),
       meterEnd: parseOptionalNumber(payload.meterEnd, 2),
-      note: readText(payload.note),
+      note: readText(payload.note, "", 200),
       operatorOpenId: ctx.operatorOpenId || "",
       updatedAt: ctx.nowStr || "",
       updatedAtMs: ctx.nowMs,
@@ -405,7 +440,7 @@ function prepareMasterMutation(payload = {}, context = {}) {
 
   if (entity === "product") {
     if (op === "add") {
-      const code = readText(item.code);
+      const code = readText(item.code, "", 40);
       if (!code) throw new BusinessError("产品型号不能为空");
       const existing = (context.existingProducts || []).find((p) => p.code === code);
       if (existing) {
@@ -435,7 +470,7 @@ function prepareMasterMutation(payload = {}, context = {}) {
 
   if (entity === "staff") {
     if (op === "add") {
-      const name = readText(item.name);
+      const name = readText(item.name, "", 40);
       if (!name) throw new BusinessError("姓名不能为空");
       const existing = (context.existingStaff || []).find((person) => person.name === name);
       if (existing) {
@@ -450,7 +485,7 @@ function prepareMasterMutation(payload = {}, context = {}) {
         kind: "insert",
         doc: {
           name,
-          role: readText(item.role, "班组长"),
+          role: readText(item.role, "班组长", 30),
           defaultShift: readShift(item.defaultShift, "day"),
           active: true,
           createdAt: nowStr,
@@ -470,10 +505,10 @@ function prepareMasterMutation(payload = {}, context = {}) {
 
   if (entity === "furnace") {
     if (op === "add") {
-      const name = readText(item.name);
+      const name = readText(item.name, "", 40);
       if (!name) throw new BusinessError("窑炉名称不能为空");
       const furnaces = context.existingFurnaces || [];
-      const requestedCode = readText(item.code);
+      const requestedCode = readText(item.code, "", 20);
       const byName = furnaces.find((f) => f.name === name);
       const byCode = requestedCode ? furnaces.find((f) => f.code === requestedCode) : null;
 
@@ -495,13 +530,13 @@ function prepareMasterMutation(payload = {}, context = {}) {
       const usedNumbers = furnaces.map((f) => Number(/^F(\d+)$/.exec(f.code)?.[1]) || 0);
       const nextIdx = Math.max(0, ...usedNumbers, ...furnaces.map((f) => f.sortOrder || 0)) + 1;
       const code = requestedCode || `F${nextIdx}`;
-      if (!/^F[1-9]\d*$/.test(code)) throw new BusinessError("窑炉编号应为 F 加正整数");
+      if (!/^F[1-9]\d{0,5}$/.test(code)) throw new BusinessError("窑炉编号应为 F 加正整数");
       return {
         kind: "insert",
         doc: {
           code,
           name,
-          category: item.category || "production",
+          category: readText(item.category, "production", 30),
           sortOrder: nextIdx,
           active: true,
           status: "stopped",

@@ -12,38 +12,6 @@ const assert = require("node:assert/strict");
 
 const date = require("../../shared/date");
 
-/** 用本地时间构造 Date，避免测试服务器时区影响 getHours()。 */
-function localDate(hours, minutes = 0, day = 14, month = 11) {
-  return new Date(2026, month, day, hours, minutes, 0, 0);
-}
-
-describe("inferBizDateAndShift（本地时区）", () => {
-  test("08:00 起算白班", () => {
-    assert.deepEqual(date.inferBizDateAndShift(localDate(8, 0)), { bizDate: "2026-12-14", shift: "day" });
-  });
-
-  test("07:59 仍属前一日夜班", () => {
-    assert.deepEqual(date.inferBizDateAndShift(localDate(7, 59)), { bizDate: "2026-12-13", shift: "night" });
-  });
-
-  test("15:59 仍属白班", () => {
-    assert.deepEqual(date.inferBizDateAndShift(localDate(15, 59)), { bizDate: "2026-12-14", shift: "day" });
-  });
-
-  test("16:00 起算中班", () => {
-    assert.deepEqual(date.inferBizDateAndShift(localDate(16, 0)), { bizDate: "2026-12-14", shift: "mid" });
-  });
-
-  test("23:59 仍属中班", () => {
-    assert.deepEqual(date.inferBizDateAndShift(localDate(23, 59)), { bizDate: "2026-12-14", shift: "mid" });
-  });
-
-  test("00:00 归前一生产日夜班（跨年）", () => {
-    const newYear = new Date(2026, 0, 1, 0, 0, 0, 0);
-    assert.deepEqual(date.inferBizDateAndShift(newYear), { bizDate: "2025-12-31", shift: "night" });
-  });
-});
-
 describe("inferEast8BizDateAndShift（云函数 UTC 容器）", () => {
   const cases = [
     ["2026-12-14T00:00:00Z", "2026-12-14", "day", "东八区 08:00 整"],
@@ -181,17 +149,10 @@ describe("格式校验", () => {
   });
 });
 
-describe("本地格式化", () => {
+describe("补零工具", () => {
   test("pad2 补零", () => {
     assert.equal(date.pad2(0), "00");
     assert.equal(date.pad2(9), "09");
     assert.equal(date.pad2(10), "10");
-  });
-
-  test("formatDate / formatTime / formatDateTime", () => {
-    const sample = new Date(2026, 11, 14, 9, 5, 7);
-    assert.equal(date.formatDate(sample), "2026-12-14");
-    assert.equal(date.formatTime(sample), "09:05");
-    assert.equal(date.formatDateTime(sample), "2026-12-14 09:05:07");
   });
 });

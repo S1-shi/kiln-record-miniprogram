@@ -4,21 +4,6 @@ function pad2(n) {
   return n < 10 ? `0${n}` : `${n}`;
 }
 
-function formatDate(dateObj) {
-  const d = dateObj instanceof Date ? dateObj : new Date(dateObj);
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-}
-
-function formatTime(dateObj) {
-  const d = dateObj instanceof Date ? dateObj : new Date(dateObj);
-  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-}
-
-function formatDateTime(dateObj) {
-  const d = dateObj instanceof Date ? dateObj : new Date(dateObj);
-  return `${formatDate(d)} ${formatTime(d)}:${pad2(d.getSeconds())}`;
-}
-
 function shiftDate(dateStr, offsetDays) {
   const d = new Date(`${dateStr}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + offsetDays);
@@ -33,25 +18,6 @@ function isBizDate(value) {
 
 function isTime(value) {
   return typeof value === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(value);
-}
-
-/**
- * 推算当前归属生产日与班次（本地时区）：
- * - 08:00 - 15:59 -> 当日 白班 (day)
- * - 16:00 - 23:59 -> 当日 中班 (mid)
- * - 00:00 - 07:59 -> 前一日 夜班 (night)
- */
-function inferBizDateAndShift(now = new Date()) {
-  const hour = now.getHours();
-  if (hour >= 8 && hour < 16) {
-    return { bizDate: formatDate(now), shift: "day" };
-  }
-  if (hour >= 16) {
-    return { bizDate: formatDate(now), shift: "mid" };
-  }
-  const prev = new Date(now.getTime());
-  prev.setDate(prev.getDate() - 1);
-  return { bizDate: formatDate(prev), shift: "night" };
 }
 
 /**
@@ -114,13 +80,9 @@ function todayEast8BizDate(nowMs = Date.now()) {
 
 module.exports = {
   pad2,
-  formatDate,
-  formatTime,
-  formatDateTime,
   shiftDate,
   isBizDate,
   isTime,
-  inferBizDateAndShift,
   composeBizDateTime,
   normalizeBizDateTime,
   daysBetweenInclusive,

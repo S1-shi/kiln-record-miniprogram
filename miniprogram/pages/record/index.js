@@ -46,9 +46,9 @@ Page({
   showPending() {
     const pending=this.owner ? dataService.queued(this.owner).map(({action,body,conflict})=>({
       id:body.clientRequestId,conflict,title:[body.bizDate,body.timeStr,body.furnaceCode,body.productCode,
-        ({addOutputRecord:"称重",addTempRecord:"测温",addProcessEvent:"工艺",saveEnergyRecord:"燃气"})[action]].join(" "),
+        ({addOutputRecord:"称重",addTempRecord:"测温",addProcessEvent:"工艺",saveEnergyRecord:"燃气"})[action]].filter(Boolean).join(" "),
       detail:[body.shift,body.weightKg,body.actualTemp,body.furnaceTemp,body.avgFurnaceTemp,body.gasM3,
-        body.meterStart,body.meterEnd,body.eventType,body.detail,body.note].filter(x=>x!=null).join(" "),
+        body.meterStart,body.meterEnd,body.eventType,body.detail,body.note].filter(x=>x!=null && x!=="").join(" "),
     })) : [];
     this.setData({pending});
   },
@@ -83,7 +83,7 @@ Page({
         }
       }
       if (intent.furnaceCode) patch.furnaceCode = intent.furnaceCode;
-      const targetPluginId = intent.pluginId || intent.tab;
+      const targetPluginId = intent.pluginId;
       if (targetPluginId && registry.isEnabled(targetPluginId)) {
         patch.activePluginId = targetPluginId;
         patch.activePlugin = registry.get(targetPluginId);
@@ -309,10 +309,10 @@ Page({
     const fullPayload = {
       ...payload,
       bizDate: this.data.bizDate,
-      shift: this.data.shift,
-      leaderName: this.data.leaderName,
-      furnaceCode: this.data.furnaceCode,
-      productCode: this.data.productCode.trim(),
+      ...(plugin.needsShift ? { shift: this.data.shift } : {}),
+      ...(plugin.needsLeader ? { leaderName: this.data.leaderName } : {}),
+      ...(plugin.needsFurnace ? { furnaceCode: this.data.furnaceCode } : {}),
+      ...(plugin.needsProduct ? { productCode: this.data.productCode.trim() } : {}),
     };
     const manualTime = this._historyPinned || (plugin.needsShift && this.data.shift !== this._clock.shift);
     if (manualTime && !fullPayload.timeStr && plugin.needsFurnace) {
@@ -341,7 +341,7 @@ Page({
         await this.loadContext();
       } catch (err) {
         if (err.code === "STALE_SHIFT") this.syncClock();
-        if (["STALE_FURNACE", "FURNACE_INACTIVE", "STALE_ENERGY", "STALE_SHIFT"].includes(err.code)) {
+        if (["STALE_FURNACE", "FURNACE_INACTIVE", "STALE_ENERGY", "STALE_SHIFT", "PLUGIN_DISABLED"].includes(err.code)) {
           await this.loadContext();
           if (err.code === "STALE_ENERGY") this.setData({ formResetToken: this.data.formResetToken + 1 });
         }

@@ -38,6 +38,9 @@ Page({
   },
 
   onShow() {
+    if (!this._submitting && this.data.switchVisible) {
+      this.syncOverlayState(false, this.data.drawerVisible);
+    }
     if (!this._datePinned) this.setData({ bizDate: todayEast8BizDate() });
     return this.loadData();
   },
@@ -166,7 +169,7 @@ Page({
             expectedStateVersion: this.data.switchTarget.stateVersion || 0,
           })
         );
-        ui.success(actionType === "stop" ? "已停炉" : "状态已切换");
+        ui.success(actionType === "stop" ? "已停炉" : actionType === "start" ? "已开炉" : "状态已切换");
         this.syncOverlayState(false, this.data.drawerVisible);
         await this.loadData();
       } catch (err) {

@@ -24,7 +24,6 @@ function navigateToRecord(intent = {}) {
 }
 
 module.exports = {
-  setRecordIntent,
   consumeRecordIntent,
   navigateToRecord,
 };

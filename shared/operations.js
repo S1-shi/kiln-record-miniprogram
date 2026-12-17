@@ -42,7 +42,7 @@ const recordFields = {
 
 const { SHIFTS } = require("./constants");
 const { normalizeBizDateTime } = require("./date");
-const { stateEvent,selectEnergyRecord } = require("./recordData");
+const { stateEvent, selectEnergyRecord, runOverlapsDate, uniqueBy } = require("./recordData");
 const { roundNumber: round } = require("./reportCalc");
 
 function work(kind) {
@@ -50,7 +50,9 @@ function work(kind) {
 }
 
 async function create(store, kind, p, ctx, fields, id) {
-  const data = { kind, bizDate:readBizDate(p.bizDate,ctx.bizDate), revision:1,
+  const bizDate = readBizDate(p.bizDate, ctx.bizDate);
+  check(!ctx.bizDate || bizDate <= ctx.bizDate, "业务日期不能晚于今天");
+  const data = { kind, bizDate, revision:1,
     owner:ctx.operatorOpenId, createdAt:ctx.nowStr, createdAtMs:ctx.nowMs, ...fields };
   if (!id) return store.add(C.WORK,data);
   version(await store.get(C.WORK,id), {revision:0});
@@ -105,7 +107,7 @@ const readers = {
     for (const r of handovers) if (r.status==="待接班")
       add("handover",r.bizDate+" "+SHIFTS.find(s=>s.code===r.shift)?.name+"待接班",r.note,r.bizDate);
     const latest=new Set();
-    for (const r of services.sort((a,b)=>b.createdAtMs-a.createdAtMs)) {
+    for (const r of [...services].sort((a,b)=>(b.createdAtMs||0)-(a.createdAtMs||0)||(b.createdAt||"").localeCompare(a.createdAt||""))) {
       const id=r.furnaceCode+"/"+r.device;
       if (!latest.has(id) && r.due<=date) add("service",id+" · 保养到期",r.due);
       latest.add(id);
@@ -138,7 +140,10 @@ const readers = {
   },
   async trace(store,p,actor,ctx) {
     const date=readBizDate(p.bizDate,ctx.bizDate);
-    const runs=(await store.list(C.RUNS,{})).filter(r=>r.startDate<=date && (!r.endDate || r.endDate>=date));
+    const [allRuns,allFurnaces]=await Promise.all([store.list(C.RUNS,{}),store.list(C.FURNACES,{})]);
+    const furnaceByCode=new Map(uniqueBy(allFurnaces,"code").map(f=>[f.code,f]));
+    const runs=allRuns.filter(r=>runOverlapsDate(r,date) &&
+      (r.status!=="active" || furnaceByCode.get(r.furnaceCode)?.currentRunId===r._id));
     const result=[];
     for (const run of runs) {
       const [outputs,temps,events,checks]=await Promise.all([C.OUTPUTS,C.TEMPERATURES,C.EVENTS,C.WORK].map(async col=>
@@ -202,7 +207,10 @@ const readers = {
   async history(store, p, actor, ctx) {
     const bizDate = readBizDate(p.bizDate, ctx.bizDate);
     const results = await Promise.all(Object.keys(recordFields).map(async table => {
-      const rows = await store.list(table, { bizDate });
+      const rawRows = await store.list(table, { bizDate });
+      const rows = table === C.ENERGIES
+        ? SHIFTS.map(({ code }) => selectEnergyRecord(rawRows.filter(r => r.shift === code))).filter(Boolean)
+        : rawRows;
       return rows.filter(r => !r.deleted).map(({operatorOpenId, deletedBy, ...r}) => ({
         ...r, table, ...Object.fromEntries(["recordedAt","measuredAt","eventTime"].filter(k=>r[k])
           .map(k=>[k,normalizeBizDateTime(r.bizDate,r[k])])), mine: !!actor.openId && actor.openId === operatorOpenId,
@@ -303,8 +311,10 @@ const commands = {
       return {cancelled:true,reason:text(p.reason)};
     });
     const id="calendar_"+row.furnaceCode;
-    const {slots}=await store.get(C.WORK,id);
-    await store.put(C.WORK,id,{kind:"calendar",slots:slots.filter(s=>s.id!==row._id)});
+    const calendar=await store.get(C.WORK,id);
+    if (calendar && Array.isArray(calendar.slots)) {
+      await store.put(C.WORK,id,{kind:"calendar",slots:calendar.slots.filter(s=>s.id!==row._id)});
+    }
     return row;
   },
 
@@ -325,7 +335,8 @@ const commands = {
   async correct(store, p, actor, ctx) {
     check(typeof p.table === "string" && Object.prototype.hasOwnProperty.call(recordFields,p.table),"无效台账");
     const old = await store.get(p.table, key(p.id));
-    check(old && !old.deleted && !stateEvent(old) && (actor.canManage || old.operatorOpenId === actor.openId),
+    check(old && !old.deleted && !stateEvent(old) &&
+      (actor.canManage || Boolean(actor.openId && old.operatorOpenId === actor.openId)),
       "仅本人或管理员可纠错，炉况变更除外","FORBIDDEN");
     version(old, p);
     text(p.reason);
@@ -358,8 +369,9 @@ const commands = {
     version(old, p);
     ctx.before = old && { ...old };
     const { _id, ...previous } = old || {};
+    const team = p.team === undefined ? old?.team || "" : text(p.team, 40, false);
     return store.put(C.USERS, id, { ...previous, role:p.role, active:p.active === "启用",
-      name:text(p.name,30), team:text(p.team,40,false), revision:p.revision+1, updatedAt:ctx.nowStr });
+      name:text(p.name,30), team, revision:p.revision+1, updatedAt:ctx.nowStr });
   },
 };
 
@@ -380,4 +392,4 @@ async function execute(store, p, actor, ctx) {
   return publicResult;
 }
 
-module.exports = { query, execute, auditEntry, check, text, key, version, number, requireManager };
+module.exports = { query, execute, auditEntry, check, requireManager };

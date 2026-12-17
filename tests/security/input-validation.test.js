@@ -157,6 +157,41 @@ describe("温度入参", () => {
     );
     assert.equal(doc.actualTemp, 1059.5);
     assert.equal(doc.furnaceTemp, null);
+    assert.equal(doc.furnaceCode, "F1");
+  });
+
+  test("extraParam 拒绝对象、数组、无原型对象与超长文本，允许字符串与有限数字", () => {
+    for (const bad of [{ a: 1 }, ["x"], true, Object.create(null), Number.NaN, Number.POSITIVE_INFINITY, "x".repeat(61)]) {
+      assert.throws(
+        () => rules.prepareTempCreation(FURNACE, { furnaceCode: "F1", actualTemp: 1000, extraParam: bad }, ctx()),
+        (err) => err instanceof rules.BusinessError,
+        `应拒绝非法 extraParam: ${Object.prototype.toString.call(bad)}`
+      );
+    }
+    assert.equal(
+      rules.prepareTempCreation(FURNACE, { furnaceCode: "F1", actualTemp: 1000, extraParam: 12.5 }, ctx()).extraParam,
+      "12.5"
+    );
+    assert.equal(
+      rules.prepareTempCreation(FURNACE, { furnaceCode: "F1", actualTemp: 1000, extraParam: "  压力0.5  " }, ctx()).extraParam,
+      "压力0.5"
+    );
+  });
+
+  test("statusTag 按白名单校验，纯空白回落为正常", () => {
+    assert.equal(
+      rules.prepareTempCreation(FURNACE, { furnaceCode: "F1", actualTemp: 1000, statusTag: "   " }, ctx()).statusTag,
+      "正常"
+    );
+    assert.throws(
+      () => rules.prepareTempCreation(FURNACE, { furnaceCode: "F1", actualTemp: 1000, statusTag: "非法状态" }, ctx()),
+      /炉况标签/
+    );
+  });
+
+  test("缺少 payload.furnaceCode 时仍写入 furnace.code", () => {
+    const doc = rules.prepareTempCreation(FURNACE, { actualTemp: 1000 }, ctx());
+    assert.equal(doc.furnaceCode, "F1");
   });
 });
 
@@ -165,6 +200,53 @@ describe("工艺事件入参", () => {
     assert.throws(
       () => rules.prepareEventCreation(FURNACE, { furnaceCode: "F1" }, ctx()),
       /请选择窑炉和事件类型/
+    );
+  });
+
+  test("拒绝白名单之外的事件类型，允许标准事件及历史开炉补录", () => {
+    assert.throws(
+      () => rules.prepareEventCreation(FURNACE, { furnaceCode: "F1", eventType: "自定义恶意类型" }, ctx()),
+      /事件类型/
+    );
+    const backfilled = rules.prepareEventCreation(
+      FURNACE,
+      { eventType: "开炉", bizDate: "2026-12-13", timeStr: "09:00", detail: "补记" },
+      ctx()
+    );
+    assert.equal(backfilled.furnaceCode, "F1");
+    assert.equal(backfilled.historyOnly, true);
+  });
+});
+
+describe("文本长度上限校验", () => {
+  test("拒绝超长备注、说明、产品型号、班组长与配置名称", () => {
+    assert.throws(
+      () => rules.prepareOutputCreation(FURNACE, { furnaceCode: "F1", weightKg: 10, note: "a".repeat(201) }, ctx()),
+      /长度/
+    );
+    assert.throws(
+      () => rules.prepareOutputCreation(FURNACE, { furnaceCode: "F1", weightKg: 10, productCode: "p".repeat(41) }, ctx()),
+      /长度/
+    );
+    assert.throws(
+      () => rules.prepareOutputCreation(FURNACE, { furnaceCode: "F1", weightKg: 10, leaderName: "n".repeat(41) }, ctx()),
+      /长度/
+    );
+    assert.throws(
+      () => rules.prepareEventCreation(FURNACE, { furnaceCode: "F1", eventType: "加料", detail: "d".repeat(201) }, ctx()),
+      /长度/
+    );
+    assert.throws(
+      () => rules.prepareEnergyUpsert({ bizDate: "2026-12-14", shift: "day", gasM3: 10, note: "n".repeat(201) }, ctx()),
+      /长度/
+    );
+    assert.throws(
+      () => rules.prepareMasterMutation({ entity: "product", op: "add", item: { code: "c".repeat(41) } }, {}),
+      /长度/
+    );
+    assert.throws(
+      () => rules.prepareMasterMutation({ entity: "furnace", op: "add", item: { name: "9号炉", category: { bad: 1 } } }, {}),
+      /文本/
     );
   });
 });
