@@ -50,12 +50,19 @@ async function analyze(store,p,actor,ctx) {
     const {uniqueBy}=require("./recordData");
     const time=value=>typeof value==="string" ? Date.parse(value.replace(" ","T")+"+08:00") : Number.NaN;
     const from=time(start+" 08:00:00"), to=Math.min(ctx.nowMs,time(shiftDate(end,1)+" 08:00:00"));
-    const [rawFurnaces,runs,events]=await Promise.all([store.list(C.FURNACES,{}),store.list(C.RUNS,{}),store.range(C.EVENTS,start,end)]);
+    const [rawFurnaces,runs,events,temperatures]=await Promise.all([
+      store.list(C.FURNACES,{}),store.list(C.RUNS,{}),
+      store.range(C.EVENTS,start,end),store.range(C.TEMPERATURES,start,end)
+    ]);
     const furnaces=uniqueBy(rawFurnaces,"code").sort((a,b)=>(a.sortOrder||0)-(b.sortOrder||0));
     for (const f of furnaces.filter(f=>!p.furnaceCode || f.code===p.furnaceCode)) {
-      const spans=runs.filter(r=>r.furnaceCode===f.code && (r.endTime || r._id===f.currentRunId))
+      const spans=runs
+        .filter(r=>r.furnaceCode===f.code && (r.status!=="active" || r._id===f.currentRunId) &&
+          (r.endTime || r._id===f.currentRunId))
         .map(r=>[time(normalizeBizDateTime(r.startDate,r.startTime) || (r.startDate ? r.startDate+" 08:00:00" : "")),
-          r.endTime ? time(normalizeBizDateTime(r.endDate,r.endTime)) : to]).sort((a,b)=>a[0]-b[0]);
+          r.endTime ? time(normalizeBizDateTime(r.endDate,r.endTime)) : to])
+        .filter(([a,b])=>Number.isFinite(a) && Number.isFinite(b))
+        .sort((a,b)=>a[0]-b[0]);
       let cursor=from,ms=0;
       for (const [a,b] of spans) {
         if (!Number.isFinite(a+b)) continue;
@@ -64,7 +71,10 @@ async function analyze(store,p,actor,ctx) {
       }
       const switches=events.filter(r=>r.furnaceCode===f.code && !r.deleted && r.eventType==="转料" &&
         time(normalizeBizDateTime(r.bizDate,r.eventTime))<=to).length;
-      if (f.active===false && ms===0 && switches===0) continue;
+      const hasRecords=raw.some(r=>r.furnaceCode===f.code) ||
+        temperatures.some(r=>!r.deleted && r.furnaceCode===f.code) ||
+        events.some(r=>!r.deleted && r.furnaceCode===f.code);
+      if (f.active===false && ms===0 && switches===0 && !hasRecords) continue;
       utilization.push({code:f.code,hours:round(ms/3600000),stopped:round((to-from-ms)/3600000),
         percent:to>from ? round(ms*100/(to-from)) : 0,switches});
     }

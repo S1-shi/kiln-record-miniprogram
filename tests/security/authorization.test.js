@@ -259,4 +259,120 @@ describe("数据脱敏与模块设置", () => {
     assert.equal(empNoTeam.success, true, empNoTeam.errMsg);
     assert.equal(empNoTeam.data.team, "");
   });
+
+  test("更新员工时省略 team 保留原班组，显式传入空串才清空", async () => {
+    const svc = await bootSeeded("u-admin", { "u-admin": "admin" });
+    const created = await svc.call("operate", {
+      op: "employee", openId: "u-team-worker", name: "赵六", team: "甲班",
+      role: "operator", active: "启用", revision: 0,
+    });
+    assert.equal(created.success, true, created.errMsg);
+    assert.equal(created.data.team, "甲班");
+
+    const omitted = await svc.call("operate", {
+      op: "employee", openId: "u-team-worker", name: "赵六",
+      role: "operator", active: "启用", revision: 1,
+    });
+    assert.equal(omitted.success, true, omitted.errMsg);
+    assert.equal(omitted.data.team, "甲班", "未传 team 不应清空已有班组");
+
+    const cleared = await svc.call("operate", {
+      op: "employee", openId: "u-team-worker", name: "赵六", team: "",
+      role: "operator", active: "启用", revision: 2,
+    });
+    assert.equal(cleared.success, true, cleared.errMsg);
+    assert.equal(cleared.data.team, "");
+  });
+
+  test("停用模块只暂停新增录入，已有历史记录仍可由有权账号纠错或撤销", async () => {
+    const svc = await bootSeeded("u-op1", { "u-admin": "admin", "u-op1": "operator" });
+    svc.setClock("2026-12-14T02:00:00Z");
+
+    const temp = await svc.call("addTempRecord", { furnaceCode: "F1", actualTemp: 1050 });
+    assert.equal(temp.success, true, temp.errMsg);
+    const event = await svc.call("addProcessEvent", { furnaceCode: "F1", eventType: "加料", detail: "测试" });
+    assert.equal(event.success, true, event.errMsg);
+    const energy = await svc.call("saveEnergyRecord", { bizDate: BIZ_DATE, shift: "day", gasM3: 100 });
+    assert.equal(energy.success, true, energy.errMsg);
+
+    svc.setOpenId("u-admin");
+    for (const id of ["temp", "event", "energy"]) {
+      assert.equal((await svc.call("setPluginEnabled", { id, enabled: false })).success, true);
+    }
+    svc.setOpenId("u-op1");
+
+    const corrected = await svc.call("operate", {
+      op: "correct", table: "temperature_records", id: temp.data._id,
+      actualTemp: 1060, note: "复核校正", reason: "历史记录笔误", revision: 0,
+    });
+    assert.equal(corrected.success, true, corrected.errMsg);
+    assert.equal(corrected.data.actualTemp, 1060);
+
+    const revoked = await svc.call("operate", {
+      op: "correct", table: "energy_records", id: energy.data._id,
+      revoke: true, reason: "重复录入", revision: energy.data.revision,
+    });
+    assert.equal(revoked.success, true, revoked.errMsg);
+    assert.equal(revoked.data.deleted, true);
+
+    const removed = await svc.call("deleteRecord", { collection: "process_events", id: event.data._id });
+    assert.equal(removed.success, true, removed.errMsg);
+
+    // 纠错/撤销不是新增入口，停用期间仍不得新增或覆盖录入。
+    const blocked = await svc.call("addTempRecord", { furnaceCode: "F1", actualTemp: 1070 });
+    assert.equal(blocked.success, false);
+    assert.equal(blocked.code, "PLUGIN_DISABLED");
+  });
+
+  test("本地演示驱动与云端一致：停用模块拒绝新增，历史纠错与撤销保持可用", async () => {
+    const prevWx = global.wx;
+    const prevNow = Date.now;
+    const storage = new Map();
+    global.wx = {
+      getStorageSync: (k) => (storage.has(k) ? structuredClone(storage.get(k)) : ""),
+      setStorageSync: (k, v) => { storage.set(k, structuredClone(v)); },
+    };
+    Date.now = () => Date.parse("2026-12-31T02:00:00Z");
+    const { registerBuiltinPlugins, registry } = require("../../miniprogram/plugins/index");
+    registerBuiltinPlugins();
+    registry.configureForCloud(false);
+    try {
+      const localAdapter = require("../../miniprogram/core/storage/localAdapter");
+      localAdapter.resetDemoData();
+      assert.equal(registry.setEnabled("temp", false), true);
+      assert.equal(registry.setEnabled("event", false), true);
+      assert.equal(registry.setEnabled("energy", false), true);
+
+      const blockedCases = [
+        ["temp", () => localAdapter.addTempRecord({ furnaceCode: "F1", actualTemp: 1050 })],
+        ["event", () => localAdapter.addProcessEvent({ furnaceCode: "F1", eventType: "加料", detail: "测试" })],
+        ["energy", () => localAdapter.saveEnergyRecord({ gasM3: 300 })],
+      ];
+      for (const [name, run] of blockedCases) {
+        await assert.rejects(run, (err) => err.code === "PLUGIN_DISABLED", `${name} 停用后本地新增应被拒绝`);
+      }
+
+      // 历史记录仍允许纠错、撤销；种子温度记录由管理员身份演示账号操作。
+      const corrected = await localAdapter.operate({
+        op: "correct", table: "temperature_records", id: "tmp_1",
+        actualTemp: 1111, note: "复核校正", reason: "历史记录笔误", revision: 0,
+      });
+      assert.equal(corrected.actualTemp, 1111);
+      const revoked = await localAdapter.operate({
+        op: "correct", table: "temperature_records", id: "tmp_1",
+        revoke: true, reason: "误录撤销", revision: 1,
+      });
+      assert.equal(revoked.deleted, true);
+      const removed = await localAdapter.deleteRecord("process_events", "evt_1", "local-plugin-delete-1");
+      assert.equal(removed.deleted, true);
+
+      assert.equal(registry.setEnabled("temp", true), true);
+      const added = await localAdapter.addTempRecord({ furnaceCode: "F1", actualTemp: 1050 });
+      assert.match(added._id, /^tmp_/);
+    } finally {
+      registry.configureForCloud(false);
+      global.wx = prevWx;
+      Date.now = prevNow;
+    }
+  });
 });

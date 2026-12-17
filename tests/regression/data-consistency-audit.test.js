@@ -144,6 +144,111 @@ describe("批次追溯与区间分析一致性", () => {
     assert.equal(codes.filter((c) => c === "F1").length, 1, "重复窑炉不应重复计入利用率");
     assert(!codes.includes("F5"), "无数据且已移除的窑炉不应出现在利用率列表");
   });
+
+  test("analysis 利用率先剔除损坏时间批次再排序，不让 NaN 打乱合法区间并低估运行时长", async () => {
+    const svc = await bootSeeded();
+    const finished = (startTime, endTime) => ({
+      furnaceCode: "F2",
+      productCode: "H-106",
+      startDate: BIZ_DATE,
+      startTime: `${BIZ_DATE} ${startTime}:00`,
+      endDate: BIZ_DATE,
+      endTime: `${BIZ_DATE} ${endTime}:00`,
+      status: "finished",
+    });
+    // fetchAll 按 _id 升序返回：合法较晚区间、缺开始时间的坏区间、合法较早区间。
+    // 旧实现用 NaN 参与排序会保留 [09:00, 09:30] 在 [08:00, 08:30] 之前，仅统计 0.5 小时。
+    await svc.db.collection("production_runs").doc("run_a_valid_late").set({ data: finished("09:00", "09:30") });
+    await svc.db.collection("production_runs").doc("run_m_missing_start").set({
+      data: {
+        furnaceCode: "F2", productCode: "H-106", startDate: "", startTime: "",
+        endDate: BIZ_DATE, endTime: `${BIZ_DATE} 09:45:00`, status: "finished",
+      },
+    });
+    await svc.db.collection("production_runs").doc("run_z_valid_early").set({ data: finished("08:00", "08:30") });
+
+    const res = await svc.call("queryBook", {
+      kind: "analysis", start: BIZ_DATE, end: BIZ_DATE, furnaceCode: "F2",
+    });
+    assert.equal(res.success, true, res.errMsg);
+    const row = res.data[0].utilization.find((u) => u.code === "F2");
+    assert(row, "F2 应出现在利用率列表");
+    assert.equal(row.hours, 1, "两段各 0.5 小时的合法批次都应计入");
+    assert.equal(row.percent, 50);
+  });
+
+  test("analysis 利用率忽略带有结束时间但未被窑炉引用的孤儿活跃批次", async () => {
+    const svc = await bootSeeded();
+    await svc.db.collection("production_runs").doc("run_a_finished").set({
+      data: {
+        furnaceCode: "F2", productCode: "H-106", startDate: BIZ_DATE,
+        startTime: `${BIZ_DATE} 08:00:00`, endDate: BIZ_DATE, endTime: `${BIZ_DATE} 08:30:00`,
+        status: "finished",
+      },
+    });
+    // F2 已停炉且 currentRunId 为空，这条 active 记录即使误带 endTime 也不属于当前炉况。
+    await svc.db.collection("production_runs").doc("run_z_orphan_active").set({
+      data: {
+        furnaceCode: "F2", productCode: "H-106", startDate: BIZ_DATE,
+        startTime: `${BIZ_DATE} 08:45:00`, endDate: BIZ_DATE, endTime: `${BIZ_DATE} 09:30:00`,
+        status: "active",
+      },
+    });
+
+    const res = await svc.call("queryBook", {
+      kind: "analysis", start: BIZ_DATE, end: BIZ_DATE, furnaceCode: "F2",
+    });
+    assert.equal(res.success, true, res.errMsg);
+    const row = res.data[0].utilization.find((u) => u.code === "F2");
+    assert(row);
+    assert.equal(row.hours, 0.5, "孤儿 active 批次不应计入运行时长");
+  });
+
+  test("已移除窑炉在区间内仍有未关联批次的产量、温度或事件时保留在利用率列表", async () => {
+    const cases = [
+      {
+        label: "产量",
+        collection: "output_records",
+        id: "out_removed_f5",
+        data: {
+          bizDate: BIZ_DATE, shift: "day", furnaceCode: "F5", productCode: "H-106",
+          weightKg: 100, recordedAt: `${BIZ_DATE} 09:40:00`, deleted: false,
+        },
+      },
+      {
+        label: "温度",
+        collection: "temperature_records",
+        id: "tmp_removed_f5",
+        data: {
+          bizDate: BIZ_DATE, furnaceCode: "F5", measuredAt: `${BIZ_DATE} 09:40:00`,
+          actualTemp: 1000, deleted: false,
+        },
+      },
+      {
+        label: "事件",
+        collection: "process_events",
+        id: "evt_removed_f5",
+        data: {
+          bizDate: BIZ_DATE, shift: "day", furnaceCode: "F5", eventType: "加料",
+          eventTime: `${BIZ_DATE} 09:40:00`, deleted: false,
+        },
+      },
+    ];
+    for (const item of cases) {
+      const svc = await bootSeeded();
+      const removed = await svc.call("manageMasterData", { entity: "furnace", op: "remove", id: "F5" });
+      assert.equal(removed.success, true, removed.errMsg);
+      await svc.db.collection(item.collection).doc(item.id).set({ data: item.data });
+
+      const res = await svc.call("queryBook", {
+        kind: "analysis", start: BIZ_DATE, end: BIZ_DATE, furnaceCode: "F5",
+      });
+      assert.equal(res.success, true, res.errMsg);
+      const row = res.data[0].utilization.find((u) => u.code === "F5");
+      assert(row, `已移除窑炉有历史${item.label}时不应被利用率列表隐藏`);
+      assert.equal(row.hours, 0);
+    }
+  });
 });
 
 describe("事务内快照复核与归属防呆", () => {

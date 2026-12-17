@@ -369,8 +369,9 @@ const commands = {
     version(old, p);
     ctx.before = old && { ...old };
     const { _id, ...previous } = old || {};
+    const team = p.team === undefined ? old?.team || "" : text(p.team, 40, false);
     return store.put(C.USERS, id, { ...previous, role:p.role, active:p.active === "启用",
-      name:text(p.name,30), team:text(p.team ?? "",40,false), revision:p.revision+1, updatedAt:ctx.nowStr });
+      name:text(p.name,30), team, revision:p.revision+1, updatedAt:ctx.nowStr });
   },
 };
 

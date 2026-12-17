@@ -15,6 +15,7 @@ const {
   verifyEnergyRevision,
 } = require("../../shared/domainRules");
 const { createSeedDatabase } = require("./seedData");
+const registry = require("../pluginRegistry");
 
 const STORAGE_KEY = "kiln_tracker_local_db_v1";
 const DEMO_ACTOR = { demo:true, openId:"demo", role: "admin", canManage: true, canWrite: true };
@@ -58,6 +59,13 @@ function createLocalContext() {
 const ops = require("../../shared/operations");
 const C = COLLECTIONS;
 const tables = { ...COLLECTION_KEY_MAP, [C.FURNACES]: "furnaces", [C.RUNS]: "runs" };
+
+// 停用仅暂停新增/覆盖录入；历史记录的 correct/revoke 与 deleteRecord 仍保留审计纠错能力。
+function ensureLocalEntryEnabled(pluginId) {
+  if (registry.getOverride(pluginId) === false) {
+    throw new BusinessError("该录入模块已停用，请刷新页面", "PLUGIN_DISABLED");
+  }
+}
 
 function localStore(db) {
   const rows = (col) => db[tables[col] || col] || (db[tables[col] || col] = []);
@@ -260,13 +268,17 @@ module.exports = {
   },
 
   async addTempRecord(payload = {}) {
-    return mutate("addTempRecord", payload, (db, ctx) =>
-      addFurnaceRecord(db, ctx, prepareTempCreation, payload, "temperatures", "measuredAt", "tmp"));
+    return mutate("addTempRecord", payload, (db, ctx) => {
+      ensureLocalEntryEnabled("temp");
+      return addFurnaceRecord(db, ctx, prepareTempCreation, payload, "temperatures", "measuredAt", "tmp");
+    });
   },
 
   async addProcessEvent(payload = {}) {
-    return mutate("addProcessEvent", payload, (db, ctx) =>
-      addFurnaceRecord(db, ctx, prepareEventCreation, payload, "events", "eventTime", "evt"));
+    return mutate("addProcessEvent", payload, (db, ctx) => {
+      ensureLocalEntryEnabled("event");
+      return addFurnaceRecord(db, ctx, prepareEventCreation, payload, "events", "eventTime", "evt");
+    });
   },
 
   async switchFurnaceState(payload = {}) {
@@ -275,6 +287,7 @@ module.exports = {
 
   async saveEnergyRecord(payload = {}) {
     return mutate("saveEnergyRecord", payload, (db, ctx) => {
+      ensureLocalEntryEnabled("energy");
       const { bizDate, shift, data } = prepareEnergyUpsert(payload, ctx);
       const existing = selectEnergyRecord(db.energies.filter((row) => row.bizDate === bizDate && row.shift === shift));
       ctx.before = existing && { ...existing };

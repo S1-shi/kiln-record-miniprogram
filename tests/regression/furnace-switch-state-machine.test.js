@@ -147,6 +147,32 @@ describe("buildSwitchPlan 状态机合法性与事件推导", () => {
     assert.equal(switchPlan.mode, "start");
     assert.equal(switchPlan.buildEventDoc("run_repaired").eventType, "开炉");
   });
+
+  test("运行中且已绑定批次但缺少 currentProduct 的历史脏数据，产量自动切态应按 switch 修复", () => {
+    const dirtyRunning = furnace({
+      _id: "F1",
+      code: "F1",
+      status: "running",
+      currentProduct: "",
+      currentRunId: "run1",
+      stateVersion: 2,
+      stateChangedAt: `${BIZ_DATE} 08:00:00`,
+    });
+    const outPlan = prepareOutputCreation(
+      dirtyRunning,
+      { furnaceCode: "F1", productCode: "H-106", weightKg: 100 },
+      RULE_CTX
+    );
+    assert.equal(outPlan.needsAutoSwitch, true);
+    assert.equal(outPlan.autoSwitchPayload.actionType, "switch");
+
+    const switchPlan = buildSwitchPlan(dirtyRunning, outPlan.autoSwitchPayload, RULE_CTX);
+    assert.equal(switchPlan.mode, "start", "旧产品缺失时不应虚增为转料");
+    assert.equal(switchPlan.finishRunPatch.runId, "run1");
+    const event = switchPlan.buildEventDoc("run_repaired");
+    assert.equal(event.eventType, "开炉");
+    assert.equal(event.runId, "run_repaired");
+  });
 });
 
 describe("云端开炉与转料统计联动", () => {
@@ -219,6 +245,42 @@ describe("云端开炉与转料统计联动", () => {
       furnaceCode: "F2",
     });
     assert.equal(analysisAfterSwitch.data[0].utilization[0].switches, 1);
+  });
+
+  test("运行中窑炉缺少 currentProduct 时，录入产量可结束旧批次、开启新批次并恢复炉况", async () => {
+    const svc = await bootSeeded();
+    const before = (await svc.db.collection("furnaces").doc("F1").get()).data;
+    assert.equal(before.status, "running");
+    assert(before.currentRunId, "种子数据中 F1 应已绑定当前批次");
+    const oldRunId = before.currentRunId;
+    await svc.db.collection("furnaces").doc("F1").update({ data: { currentProduct: "" } });
+
+    const out = await svc.call("addOutputRecord", {
+      furnaceCode: "F1", productCode: "H-106", weightKg: 100, timeStr: "09:50",
+    });
+    assert.equal(out.success, true, out.errMsg);
+    assert.notEqual(out.data.runId, oldRunId, "应创建新批次承接本次产量");
+    assert.equal(out.data.productCode, "H-106");
+
+    const furnaceAfter = (await svc.db.collection("furnaces").doc("F1").get()).data;
+    assert.equal(furnaceAfter.status, "running");
+    assert.equal(furnaceAfter.currentProduct, "H-106");
+    assert.equal(furnaceAfter.currentRunId, out.data.runId);
+
+    const oldRun = (await svc.db.collection("production_runs").doc(oldRunId).get()).data;
+    assert.equal(oldRun.status, "finished");
+    assert.equal(oldRun.endTime, `${BIZ_DATE} 09:50:00`);
+
+    const events = (await svc.db.collection("process_events").get()).data;
+    assert.equal(events.length, 1);
+    assert.equal(events[0].eventType, "开炉", "旧产品缺失时修复应记开炉而非转料");
+    assert.equal(events[0].runId, out.data.runId);
+
+    const analysis = await svc.call("queryBook", {
+      kind: "analysis", start: BIZ_DATE, end: BIZ_DATE, furnaceCode: "F1",
+    });
+    assert.equal(analysis.success, true, analysis.errMsg);
+    assert.equal(analysis.data[0].utilization[0].switches, 0);
   });
 });
 

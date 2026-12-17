@@ -80,6 +80,11 @@ class PluginRegistry {
     return plugin.defaultEnabled !== false;
   }
 
+  getOverride(id) {
+    this._ensureOverridesLoaded();
+    return this.overrides[id];
+  }
+
   setEnabled(id, enabled) {
     this._ensureOverridesLoaded();
     const plugin = this.plugins.get(id);

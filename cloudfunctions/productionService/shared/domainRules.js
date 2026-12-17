@@ -267,6 +267,7 @@ function prepareOutputCreation(furnace, payload = {}, ctx = {}) {
   const needsAutoSwitch = !backfill &&
     (!initialRunId || furnace.currentProduct !== productCode || furnace.status !== "running");
   if (needsAutoSwitch) verifyFurnaceRevision(furnace, payload.expectedStateVersion);
+  const hasActiveRun = furnace.status === "running" && Boolean(furnace.currentRunId);
 
   return {
     backfill, bizDate, productCode, recordedAt,
@@ -275,7 +276,8 @@ function prepareOutputCreation(furnace, payload = {}, ctx = {}) {
     autoSwitchPayload: needsAutoSwitch
       ? {
           furnaceCode: furnace.code,
-          actionType: (furnace.status === "running" || furnace.currentRunId) && furnace.currentProduct && furnace.currentProduct !== productCode ? "switch" : "start",
+          // 已绑定当前批次的运行中窑炉只能走 switch 入口；旧产品缺失时由 buildSwitchPlan 内部按开炉处理。
+          actionType: hasActiveRun ? "switch" : "start",
           newProduct: productCode,
           bizDate,
           shift,
