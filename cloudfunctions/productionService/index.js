@@ -1,6 +1,8 @@
 const { cloud } = require("./lib/db");
 const { getAccess, requireAccess } = require("./lib/access");
 const { BusinessError } = require("./shared/domainRules");
+const platformAuth = require("./lib/platformAuth");
+const { ROLES } = require("./shared/constants");
 const operations = require("./handlers/operations");
 const master = require("./handlers/master");
 const furnace = require("./handlers/furnace");
@@ -38,15 +40,41 @@ exports.main = async (event) => {
   const action = event && (event.action || event.type);
 
   const route = ACTION_HANDLERS.get(action);
-  if (!route) return { success: false, code: "UNKNOWN_ACTION", errMsg: "未知操作" };
+  if (!route && action !== "accountLogin" && action !== "accountLogout") {
+    return { success: false, code: "UNKNOWN_ACTION", errMsg: "未知操作" };
+  }
 
   try {
     const payload = event.payload === undefined ? event : event.payload;
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
       throw new BusinessError("无效的请求参数");
     }
-    const { OPENID } = cloud.getWXContext();
-    const actor = await getAccess(OPENID);
+    const { OPENID, ENV } = cloud.getWXContext();
+    if (!OPENID) throw new BusinessError("请从微信小程序打开", "UNAUTHENTICATED");
+    const env = process.env.KILN_AUTH_ENV || ENV || process.env.TCB_ENV;
+    const requireAccountAuth = process.env.KILN_ACCOUNT_AUTH_REQUIRED === "1";
+    if (action === "accountLogin") {
+      if (!requireAccountAuth) throw new BusinessError("账号登录尚未启用", "AUTH_UNAVAILABLE");
+      if (!Object.values(ROLES).includes(payload.role)) throw new BusinessError("请选择有效的登录身份");
+      const session = await platformAuth.signIn(env, payload.username, payload.password);
+      try {
+        const actor = await getAccess(OPENID, session.uid);
+        if (actor.role !== payload.role) throw new BusinessError("此账号与选择的身份不符", "FORBIDDEN");
+        return { success: true, data: { role: actor.role, accessToken: session.accessToken, expiresAt: session.expiresAt } };
+      } catch (error) {
+        await platformAuth.signOut(env, session.accessToken).catch(() => {});
+        if (error instanceof BusinessError && error.code === "ACCESS_PENDING") {
+          return { success: false, code: error.code, errMsg: error.message, data: { openId: OPENID } };
+        }
+        throw error;
+      }
+    }
+    if (action === "accountLogout") {
+      await platformAuth.signOut(env, event.accessToken);
+      return { success: true, data: null };
+    }
+    const uid = requireAccountAuth ? await platformAuth.verify(env, event.accessToken) : undefined;
+    const actor = await getAccess(OPENID, uid);
     const [permission, handler] = route;
     if (permission !== "identity") requireAccess(actor, permission);
     const data = await handler(payload, actor);

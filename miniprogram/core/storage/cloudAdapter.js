@@ -1,12 +1,30 @@
+const session = require("../loginSession");
+
 /**
  * 微信云开发存储驱动：所有操作统一转发至 productionService 云函数
  */
-async function callCloud(action, payload = {}) {
+let openingLogin = false;
+
+function openPendingLogin() {
+  if (openingLogin || typeof getCurrentPages !== "function" || !wx.reLaunch) return;
+  const pages = getCurrentPages();
+  if (pages[pages.length - 1]?.route === "pages/login/index") return;
+  openingLogin = true;
+  wx.reLaunch({
+    url: "/pages/login/index?retry=1",
+    complete: () => { openingLogin = false; },
+  });
+}
+
+async function callCloud(action, payload = {}, logoutToken) {
+  const active = session.get();
+  const accountAction = action === "accountLogin" || action === "accountLogout";
+  const accessToken = logoutToken || (!accountAction && active?.accessToken);
   let res;
   try {
     res = await wx.cloud.callFunction({
       name: "productionService",
-      data: { action, payload },
+      data: { action, payload, ...(accessToken ? { accessToken } : {}) },
     });
   } catch (error) {
     console.error("云函数调用失败", action, error);
@@ -14,8 +32,16 @@ async function callCloud(action, payload = {}) {
   }
   const result = res && res.result;
   if (!result || !result.success) {
-    const error = new Error((result && result.errMsg) || "云函数调用失败");
+    const message = action === "accountLogin" && result?.code === "UNKNOWN_ACTION"
+      ? "当前云环境尚未更新账号登录功能，可在开发者工具使用本地演示"
+      : result?.errMsg || "云函数调用失败";
+    const error = new Error(message);
     error.code = result && result.code;
+    if (action === "accountLogin" && error.code === "ACCESS_PENDING") error.openId = result.data?.openId;
+    if (!accountAction && session.get() === active && ["UNAUTHENTICATED", "ACCESS_PENDING"].includes(error.code)) {
+      session.clear();
+      openPendingLogin();
+    }
     throw error;
   }
   return result.data;
@@ -23,6 +49,8 @@ async function callCloud(action, payload = {}) {
 
 module.exports = {
   name: "cloud",
+  login: (input) => callCloud("accountLogin", input),
+  logout: (accessToken) => callCloud("accountLogout", {}, accessToken),
   queryBook: (p) => callCloud("queryBook", p),
   operate: (p) => callCloud("operate", p),
   initCloudCollections: (payload) => callCloud("initCollections", payload),

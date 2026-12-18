@@ -28,12 +28,12 @@ function grantSummary(grant) {
   };
 }
 
-async function getAccess(openId) {
+async function getAccess(openId, authUid) {
   if (!openId) throw new BusinessError("请通过微信小程序登录", "UNAUTHENTICATED");
   const bootstrapAdmins = (process.env.KILN_ADMIN_OPENIDS || "").split(/[\s,]+/);
   let user = null;
   let rawRole = "";
-  if (bootstrapAdmins.includes(openId)) {
+  if (authUid === undefined && bootstrapAdmins.includes(openId)) {
     rawRole = ROLES.ADMIN;
   } else {
     try {
@@ -42,6 +42,9 @@ async function getAccess(openId) {
       const detail = String(error.errMsg || error.message || "");
       if ((error.code || error.errCode) !== "DATABASE_COLLECTION_NOT_EXIST" &&
           !/DATABASE_COLLECTION_NOT_EXIST|collection\s+(?:does\s+not|not)\s+exist/i.test(detail)) throw error;
+    }
+    if (authUid !== undefined && (!user || user.authUid !== authUid || user.active === false)) {
+      throw new BusinessError("账号尚未绑定当前微信或已停用，请联系管理员", "ACCESS_PENDING");
     }
     if (user && user.active !== false && normalizeRole(user.role)) rawRole = user.role;
   }

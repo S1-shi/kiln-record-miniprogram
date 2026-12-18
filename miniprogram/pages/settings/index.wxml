@@ -120,4 +120,5 @@
       bind:remove="onRemoveMasterItem"
     />
   </view>
+  <button wx:if="{{hasAccountSession}}" class="btn btn-secondary" bindtap="switchIdentity">退出并切换身份</button>
 </view>

@@ -1,5 +1,6 @@
 {
   "pages": [
+    "pages/login/index",
     "pages/dashboard/index",
     "pages/record/index",
     "pages/report/index",

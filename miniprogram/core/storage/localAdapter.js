@@ -17,6 +17,16 @@ const {
 const { createSeedDatabase } = require("./seedData");
 const registry = require("../pluginRegistry");
 
+const session = require("../loginSession");
+
+function previewActor() {
+  const active = session.get();
+  if (!active?.preview) return DEMO_ACTOR;
+  const role = active.role;
+  return { ...DEMO_ACTOR, role, openId: "demo-" + role, canManage: role === "admin",
+    canManageBusiness: role !== "worker", canWrite: role !== "worker" };
+}
+
 const STORAGE_KEY = "kiln_tracker_local_db_v1";
 const DEMO_ACTOR = { demo:true, openId:"demo", role: "admin", canManage: true, canManageBusiness: true, canWrite: true,
   writeGrant: null };
@@ -53,7 +63,7 @@ function createLocalContext() {
     shift,
     nowStr: nowEast8Str(nowMs),
     nowMs,
-    operatorOpenId: "demo",
+    operatorOpenId: previewActor().openId,
   };
 }
 
@@ -94,9 +104,9 @@ function operate(payload) {
     const db = loadDb();
     const token = payload.clientRequestId && "operate:" + payload.clientRequestId;
     if (token && db.requestResults?.[token]) return db.requestResults[token];
-    const ctx = { ...createLocalContext(), operatorOpenId: "demo" };
+    const ctx = createLocalContext();
     const store = localStore(db);
-    const row = await ops.execute(store, payload, DEMO_ACTOR, ctx);
+    const row = await ops.execute(store, payload, previewActor(), ctx);
     store.add(C.AUDIT, ops.auditEntry(ctx, payload.op, row._id, ctx.before, row, payload.reason));
     if (token) db.requestResults = { ...db.requestResults, [token]: row };
     saveDb(db);
@@ -107,6 +117,7 @@ function operate(payload) {
 }
 
 function mutate(action, payload, apply) {
+  if (!previewActor().canWrite) throw new BusinessError("当前账号只有查看权限", "FORBIDDEN");
   const db = loadDb();
   const key = payload.clientRequestId && `${action}:${payload.clientRequestId}`;
   if (key && db.requestResults?.[key]) return db.requestResults[key];
@@ -170,7 +181,7 @@ function addFurnaceRecord(db, ctx, prepare, payload, list, field, idPrefix) {
 module.exports = {
   name: "local",
   operate,
-  queryBook: (payload) => ops.query(localStore(loadDb()), payload, DEMO_ACTOR, createLocalContext()),
+  queryBook: (payload) => ops.query(localStore(loadDb()), payload, previewActor(), createLocalContext()),
 
   resetDemoData() {
     const db = createSeedDatabase(todayEast8BizDate());
@@ -183,7 +194,7 @@ module.exports = {
   },
 
   async getAccess() {
-    return DEMO_ACTOR;
+    return previewActor();
   },
 
   async getMasterData() {
@@ -206,7 +217,7 @@ module.exports = {
     const report = buildDailyReport({
       bizDate: targetDate,
       currentBizDate,
-      actor: DEMO_ACTOR,
+      actor: previewActor(),
       furnaces: db.furnaces,
       outputs: db.outputs.filter((r) => r.bizDate === targetDate),
       temperatures: db.temperatures.filter((t) => t.bizDate === targetDate),
@@ -218,7 +229,7 @@ module.exports = {
 
     if (dashboard) {
       const history = db.temperatures.filter((row) => !row.deleted && row.bizDate < targetDate)
-        .map((row) => displayRecord(row, "measuredAt", DEMO_ACTOR))
+        .map((row) => displayRecord(row, "measuredAt", previewActor()))
         .sort((a, b) => (b.measuredAt || "").localeCompare(a.measuredAt || "") ||
           (b.createdAtMs || 0) - (a.createdAtMs || 0) ||
           (b._id || "").localeCompare(a._id || ""));
@@ -233,7 +244,7 @@ module.exports = {
   async getDashboard(bizDate) {
     const report = await this.getDailyReport(bizDate, true);
     const { products } = await this.getMasterData();
-    return { report, products, canWrite: true };
+    return { report, products, canWrite: previewActor().canWrite };
   },
 
   async getRecordHints(bizDate) {
@@ -242,13 +253,13 @@ module.exports = {
     return buildRecordHints({
       outputs: db.outputs.filter((row) => row.bizDate === target),
       energies: db.energies.filter((row) => row.bizDate === target),
-      actor: DEMO_ACTOR,
+      actor: previewActor(),
     });
   },
 
   async getRecordContext(bizDate) {
     const [master, hints] = await Promise.all([this.getMasterData(), this.getRecordHints(bizDate)]);
-    return { ...master, hints, canWrite: true, writeGrant: null };
+    return { ...master, hints, canWrite: previewActor().canWrite, writeGrant: null };
   },
 
   async addOutputRecord(payload = {}) {
@@ -321,6 +332,8 @@ module.exports = {
   },
 
   async manageMasterData(payload = {}) {
+    if (!previewActor().canManage) throw new BusinessError("此操作仅限管理员", "FORBIDDEN");
+    if (!previewActor().canManage) throw new BusinessError("此操作仅限管理员", "FORBIDDEN");
     const tableMap = {
       product: { key: "products", prefix: "prod" },
       staff: { key: "staff", prefix: "staff" },

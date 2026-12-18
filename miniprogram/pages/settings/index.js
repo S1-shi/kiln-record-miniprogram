@@ -1,4 +1,6 @@
 const dataService = require("../../core/dataService");
+const accountService = require("../../core/accountService");
+const session = require("../../core/loginSession");
 const { registry } = require("../../plugins/index");
 const ui = require("../../utils/ui");
 
@@ -55,7 +57,14 @@ Page({
   },
 
   onShow() {
+    this.setData({ hasAccountSession: Boolean(session.get()) });
     this.loadData();
+  },
+
+  switchIdentity() {
+    const preview = session.get()?.preview;
+    void accountService.logout().catch(() => ui.toast("平台退出请求暂未完成"));
+    wx.reLaunch({ url: preview ? "/pages/login/index?preview=1" : "/pages/login/index" });
   },
 
   onTabChange(e) {

@@ -167,6 +167,10 @@ node ./scripts/verify.js
 
 ## 云端权限与首次初始化
 
+新版员工登录沿用 `worker`、`manager`、`admin` 及现有写入授权。微信开发者工具可使用登录页的本地角色演示。上线账号密码流程前，先在 CloudBase Auth 预录账号，将平台 UID 绑定到对应 `users/<OpenID>` 文档的 `authUid`，包括首位启用的管理员。函数须使用支持原生 `fetch` 的 Node.js 版本。身份认证使用对应的云环境，必要时可在函数设置 `KILN_AUTH_ENV` 和 `KILN_AUTH_CLIENT_ID`。
+
+绑定完成后，配套更新小程序和云函数，再将函数的 `KILN_ACCOUNT_AUTH_REQUIRED` 设置为 `1`。开启后业务请求校验平台令牌和微信绑定，旧版仅有微信身份的请求会被拒绝。开关未启用时，云函数保留旧客户端的微信授权流程，账号密码入口处于停用状态。生产验证前先在测试环境核对升级和回退。
+
 1. 在数据库中为应用集合设置「仅管理端可读写」。新增集合为 `users`、`service_settings`、`mutation_requests`、`work_orders` 和 `audit_logs`。可先在控制台创建并锁定集合，再进行首次初始化。检查旧版 `exports/` 云存储对象的访问规则。新版 CSV 由报表页在本机生成。
 2. 员工从「配置」页取得自己的 OpenID，由系统管理员在 `users` 开通账号。示例为 `{ "_id": "员工的 OpenID", "role": "worker", "active": true }`；一般工人需要录入时再由管理者授予写入权限，长期授权由系统管理员设置。首位管理员可直接写入 `role: "admin"`，也可把已知 OpenID 写入云函数环境变量 `KILN_ADMIN_OPENIDS`，多个值用逗号分隔。旧角色数据在部署兼容云函数后可调用管理员命令 `migrateAccounts` 迁移。
 3. 用管理员账号进入「配置 → 系统设置」，点击「初始化云端集合」。空字典会写入默认配置，已有字典保留。随后在函数控制台将 `productionService` 的超时设为 20 秒，并在微信公众平台核对剪贴板相关隐私声明。云函数依赖固定为包含 `throwOnNotFound` 修复的 `wx-server-sdk 3.0.4`。[函数超时配置](https://docs.cloudbase.net/en/cloud-function/function-configuration/config) · [SDK 更新日志](https://github.com/wechat-miniprogram/wx-server-sdk/blob/master/CHANGELOG.md)
