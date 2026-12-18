@@ -18,7 +18,8 @@ const { createSeedDatabase } = require("./seedData");
 const registry = require("../pluginRegistry");
 
 const STORAGE_KEY = "kiln_tracker_local_db_v1";
-const DEMO_ACTOR = { demo:true, openId:"demo", role: "admin", canManage: true, canWrite: true };
+const DEMO_ACTOR = { demo:true, openId:"demo", role: "admin", canManage: true, canManageBusiness: true, canWrite: true,
+  writeGrant: null };
 
 const COLLECTION_KEY_MAP = {
   [COLLECTIONS.OUTPUTS]: "outputs",
@@ -247,7 +248,7 @@ module.exports = {
 
   async getRecordContext(bizDate) {
     const [master, hints] = await Promise.all([this.getMasterData(), this.getRecordHints(bizDate)]);
-    return { ...master, hints, canWrite: true };
+    return { ...master, hints, canWrite: true, writeGrant: null };
   },
 
   async addOutputRecord(payload = {}) {

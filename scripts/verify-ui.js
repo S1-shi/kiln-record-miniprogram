@@ -278,12 +278,13 @@ async function verifySettingsNavigation() {
     };
     await settings.onRemoveMasterItem({ detail: { entity: "furnace", id: "f_2", label: "2号炉" } });
     assert(modalContent.includes("历史报表将保留") && modalContent.includes("重新添加同名窑炉可恢复"));
-    for (const role of ["leader", "operator", "viewer", ""]) {
+    for (const role of ["manager", "worker", ""]) {
       dataService.getAccess = async () => ({ role, canManage: false });
       await settings.loadData();
       assert(!entries().includes("employees"));
-      assert.equal(entries().includes("costs"), role === "leader");
-      assert.equal(entries().includes("audit"), role === "leader");
+      assert.equal(entries().includes("costs"), role === "manager");
+      assert.equal(entries().includes("audit"), role === "manager");
+      assert.equal(entries().includes("workers"), role === "manager");
       assert.equal(entries().includes("handover"), !!role);
       if (!role) assert.deepEqual(entries(), []);
     }

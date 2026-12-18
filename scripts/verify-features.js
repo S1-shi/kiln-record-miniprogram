@@ -34,10 +34,10 @@ module.exports = async function verifyFeatures() {
     await local.addOutputRecord({...sample,productCode:"奶黄"});
     const rows = await local.queryBook({kind:"audit",bizDate});
     assert(rows.some(row => row.after.weightKg === 20));
-    await assert.rejects(() => require("../shared/operations").query({}, {kind:"audit"}, {role:"operator"},ctx), /班组长/);
+    await assert.rejects(() => require("../shared/operations").query({}, {kind:"audit"}, {role:"worker"},ctx), /管理者/);
   }
   {
-    const employee = { op:"employee",openId:"userA",name:"李明",role:"operator",team:"一班",active:"启用",revision:0 };
+    const employee = { op:"employee",openId:"userA",name:"李明",role:"worker",team:"一班",active:"启用",revision:0 };
     await local.operate(employee);
     assert.equal((await local.queryBook({kind:"employees"}))[0].team,"一班");
     await assert.rejects(()=>local.operate(employee), /变更/);
@@ -57,7 +57,7 @@ module.exports = async function verifyFeatures() {
     assert.equal(first.status,"待接班");
     await assert.rejects(()=>local.operate(p),/变更/);
     const command={op:"accept",id:first._id,revision:1,note:"已核对"};
-    await assert.rejects(()=>require("../shared/operations").execute({get:()=>({...first,owner:"demo"})},command,{role:"leader",canWrite:true},{...ctx,operatorOpenId:"demo"}),/不同/);
+    await assert.rejects(()=>require("../shared/operations").execute({get:()=>({...first,owner:"demo"})},command,{role:"manager",canWrite:true},{...ctx,operatorOpenId:"demo"}),/不同/);
     await local.operate(command);
     assert((await local.queryBook({kind:"handover",bizDate})).some(r=>r.status==="已接班" && r.weight>0));
   }

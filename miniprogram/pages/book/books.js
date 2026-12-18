@@ -2,6 +2,23 @@ function field(key, label, type, options, value) {
   return { key, label, type, options, value };
 }
 
+const ROLE_OPTIONS = ["worker", "manager", "admin"];
+const ROLE_LABELS = ["一般工人", "管理者", "系统管理员"];
+
+function canManageBusiness(access) {
+  return Boolean(access && (access.canManageBusiness || access.canManage ||
+    access.role === "manager" || access.role === "admin"));
+}
+
+function roleField(current) {
+  return { ...field("role", "角色", null, ROLE_OPTIONS, current || "worker"), optionLabels: ROLE_LABELS };
+}
+
+function formatGrantTime(ms) {
+  if (ms === null) return "长期有效";
+  return new Date(ms + 8 * 3600 * 1000).toISOString().slice(0, 16).replace("T", " ");
+}
+
 function inventoryBook(name,out) {
   return {
     name:name+"库存", hint:"按物料编号管理，余额按过账顺序计算。数量单位 kg。",
@@ -61,7 +78,7 @@ const books = {
     name:"生产计划",hint:"按计划期内同炉同品种称重计算。预计日期按已过生产日平均产量推算。",
     view:r=>({title:r.furnaceCode+" · "+r.productCode+" · "+r.target+" kg",
       detail:r.start+" 至 "+r.end+(r.cancelled ? " 已取消 "+r.reason : "\n完成 "+r.actual+" kg（"+r.percent+"%）  剩余 "+r.remaining+" kg\n预计 "+r.eta)}),
-    actions:(r,a)=>!(a.canManage || a.role==="leader") ? [] : !r ?
+    actions:(r,a)=>!canManageBusiness(a) ? [] : !r ?
       [{label:"安排生产",op:"plan",fields:[field("furnaceCode","炉号","furnace"),field("productCode","产品","product"),
         field("start","开始生产日","date"),field("end","结束生产日","date"),field("target","目标 kg","digit")]}] :
       r.cancelled ? [] : [{label:"取消计划",op:"cancelPlan",fields:[field("reason","取消原因")]}],
@@ -100,11 +117,35 @@ const books = {
   employees: {
     name: "员工及权限", admin: true,
     hint: "填写员工配置页中的 OpenID。停用后下次请求即失效。演示模式仅模拟名单。",
-    view: r => ({ title: (r.name || r._id) + " · " + r.role, detail: [r.team, r.active ? "启用" : "停用", r._id].join("  ") }),
-    actions: r => [{ label:r ? "调整授权" : "添加员工", op:"employee", extra:r ? {openId:r._id} : {},
+    view: r => ({
+      title: (r.name || r._id) + " · " + (ROLE_LABELS[ROLE_OPTIONS.indexOf(r.role)] || r.role || "未设置"),
+      detail: [r.title, r.team, r.active ? "启用" : "停用", r._id].filter(Boolean).join("  "),
+    }),
+    actions: r => [{ label:r ? "调整账号" : "添加员工", op:"employee", extra:r ? {openId:r._id} : {},
       fields:[...(!r ? [field("openId","员工 OpenID")] : []),field("name","姓名"),field("team","班组（选填）","text",[],r?.team || ""),
-        field("role","角色 · 查看 / 录入 / 班长 / 管理",null,["viewer","operator","leader","admin"]),
+        field("title","职务（选填，如班长 / 小组长 / 经理）","text",[],r?.title || ""), roleField(r?.role),
         field("active","账号状态",null,["启用","停用"],r?.active === false ? "停用" : "启用")] }],
+  },
+  workers: {
+    name: "写入授权", manager: true,
+    hint: "为启用中的一般工人授予或收回写入权限。管理者单次授权最长 7 天，长期授权仅系统管理员可设置；到期自动恢复只读。",
+    view: r => {
+      const grant = r.writeGrant;
+      const status = !grant ? "只读" : r.grantActive
+        ? (grant.untilMs === null ? "长期写入" : "写入至 " + formatGrantTime(grant.untilMs))
+        : "授权已过期";
+      return {
+        title: (r.name || r._id) + " · " + status,
+        detail: [r.title, r.team, grant && grant.reason, r._id].filter(Boolean).join("  "),
+      };
+    },
+    actions: r => !r ? [] : [
+      { label: "授予写入权限", op: "grantWrite", extra: { openId: r._id },
+        fields: [field("days", "有效天数（1~7；系统管理员填 0 表示长期）", "digit", [], "1"),
+          field("reason", "授权原因（必填）")] },
+      ...(r.writeGrant ? [{ label: "收回写入权限", op: "revokeWrite", extra: { openId: r._id },
+        fields: [field("reason", "收回原因（必填）")] }] : []),
+    ],
   },
   audit: {
     name: "操作日志", manager: true, dated: true,
@@ -117,9 +158,9 @@ const books = {
 };
 
 function permitted(access, spec) {
-  if (spec.admin) return access.canManage;
-  if (spec.manager) return access.canManage || access.role === "leader";
-  return !!access.role;
+  if (spec.admin) return Boolean(access && access.canManage);
+  if (spec.manager) return canManageBusiness(access);
+  return Boolean(access && access.role);
 }
 
 module.exports = { books, permitted };

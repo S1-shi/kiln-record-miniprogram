@@ -1,4 +1,4 @@
-const { COLLECTIONS, DEFAULT_FURNACES, DEFAULT_PRODUCTS, DEFAULT_STAFF } = require("../shared/constants");
+const { COLLECTIONS, ROLES, DEFAULT_FURNACES, DEFAULT_PRODUCTS, DEFAULT_STAFF } = require("../shared/constants");
 const { BusinessError, assertFurnaceIdle, prepareMasterMutation } = require("../shared/domainRules");
 const { uniqueBy } = require("../shared/recordData");
 const { db, fetchAll, readDoc } = require("../lib/db");
@@ -178,6 +178,41 @@ async function setPluginEnabled(payload, actor) {
   });
 }
 
+async function migrateAccounts(payload, actor) {
+  const rows = await fetchAll(COLLECTIONS.USERS);
+  return runMutation("migrateAccounts", payload, actor, async (transaction, ctx) => {
+    let migrated = 0;
+    let granted = 0;
+    for (const row of rows) {
+      const legacyRole = row.role;
+      if (!["viewer", "operator", "leader"].includes(legacyRole)) continue;
+      const current = await readDoc(transaction, COLLECTIONS.USERS, row._id);
+      if (!current || !["viewer", "operator", "leader"].includes(current.role)) continue;
+      const role = current.role === "leader" ? ROLES.MANAGER : ROLES.WORKER;
+      const patch = {
+        role,
+        revision: (current.revision || 0) + 1,
+        updatedAt: ctx.nowStr,
+      };
+      if (current.role === "operator" && !current.writeGrant) {
+        patch.writeGrant = {
+          untilMs: null,
+          grantedBy: "migration",
+          grantedAt: ctx.nowStr,
+          reason: "存量 operator 角色迁移",
+        };
+        granted++;
+      } else if (role !== ROLES.WORKER) {
+        patch.writeGrant = null;
+      }
+      if (legacyRole === "viewer") patch.writeGrant = current.writeGrant || null;
+      await transaction.collection(COLLECTIONS.USERS).doc(current._id).update({ data: patch });
+      migrated++;
+    }
+    return { migrated, granted, total: rows.length };
+  });
+}
+
 module.exports = {
   initCollections,
   getMasterData,
@@ -186,4 +221,5 @@ module.exports = {
   getPluginOverrides,
   manageMasterData,
   setPluginEnabled,
+  migrateAccounts,
 };

@@ -22,9 +22,19 @@ const access = (() => {
 
 const BIZ_DATE = "2026-12-14";
 
+function writer() {
+  return {
+    role: "worker",
+    writeGrant: {
+      untilMs: null, grantedBy: "test", grantedAt: "2026-12-14 09:00:00", reason: "测试写入授权",
+    },
+  };
+}
+
 async function seedUsers(svc, users) {
-  for (const [openid, role] of Object.entries(users)) {
-    await svc.db.collection("users").doc(openid).set({ data: { role, active: true } });
+  for (const [openid, spec] of Object.entries(users)) {
+    const data = typeof spec === "string" ? { role: spec, active: true } : { active: true, ...spec };
+    await svc.db.collection("users").doc(openid).set({ data });
   }
 }
 
@@ -47,20 +57,20 @@ describe("角色准入", () => {
     );
   });
 
-  test("查看角色可以读", () => {
-    assert.doesNotThrow(() => access.requireAccess({ role: "viewer", canWrite: false }, "read"));
+  test("一般工人可以读", () => {
+    assert.doesNotThrow(() => access.requireAccess({ role: "worker", canWrite: false }, "read"));
   });
 
-  test("查看角色不能写", () => {
+  test("只读一般工人不能写", () => {
     assert.throws(
-      () => access.requireAccess({ role: "viewer", canWrite: false }, "write"),
+      () => access.requireAccess({ role: "worker", canWrite: false }, "write"),
       (error) => error.code === "FORBIDDEN"
     );
   });
 
-  test("班组长不能执行管理操作", () => {
+  test("管理者不能执行系统管理操作", () => {
     assert.throws(
-      () => access.requireAccess({ role: "leader", canManage: false, canWrite: true }, "admin"),
+      () => access.requireAccess({ role: "manager", canManage: false, canManageBusiness: true, canWrite: true }, "admin"),
       (error) => error.code === "FORBIDDEN"
     );
   });
@@ -80,26 +90,30 @@ describe("撤销权限矩阵", () => {
   };
   const canDelete = (actor, target = record) => displayRecord(target, "recordedAt", actor).canDelete;
 
-  test("管理员可撤销他人记录", () => {
-    assert.equal(canDelete({ role: "admin", canManage: true, openId: "u-admin" }), true);
+  test("系统管理员可撤销他人记录", () => {
+    assert.equal(canDelete({ role: "admin", canManage: true, canManageBusiness: true, openId: "u-admin" }), true);
   });
 
-  test("录入人可撤销自己的记录", () => {
-    assert.equal(canDelete({ role: "operator", canWrite: true, openId: "u-owner" }), true);
+  test("管理者可撤销他人普通记录", () => {
+    assert.equal(canDelete({ role: "manager", canWrite: true, canManageBusiness: true, openId: "u-manager" }), true);
   });
 
-  test("普通账号不能撤销他人记录", () => {
-    assert.equal(canDelete({ role: "operator", canWrite: true, openId: "u-other" }), false);
+  test("获得写入授权的一般工人可撤销自己的记录", () => {
+    assert.equal(canDelete({ role: "worker", canWrite: true, openId: "u-owner" }), true);
   });
 
-  test("记录缺少录入人时任何人（非管理员）都不得撤销", () => {
+  test("一般工人不能撤销他人记录", () => {
+    assert.equal(canDelete({ role: "worker", canWrite: true, openId: "u-other" }), false);
+  });
+
+  test("记录缺少录入人时只有管理者可以撤销", () => {
     const orphan = { ...record, operatorOpenId: "" };
-    assert.equal(canDelete({ role: "operator", canWrite: true, openId: "u-owner" }, orphan), false);
-    assert.equal(canDelete({ role: "leader", canWrite: true, openId: "" }, orphan), false);
+    assert.equal(canDelete({ role: "worker", canWrite: true, openId: "u-owner" }, orphan), false);
+    assert.equal(canDelete({ role: "manager", canManageBusiness: true, openId: "" }, orphan), true);
   });
 
   test("只读账号即使 openId 相同也不能撤销", () => {
-    assert.equal(canDelete({ role: "viewer", canWrite: false, openId: "u-owner" }), false);
+    assert.equal(canDelete({ role: "worker", canWrite: false, openId: "u-owner" }), false);
   });
 });
 
@@ -124,7 +138,7 @@ describe("删除目标白名单", () => {
 
 describe("删除接口的实际授权", () => {
   test("他人记录不能删，自己的可以删", async () => {
-    const svc = await bootSeeded("u-op1", { "u-op1": "operator", "u-op2": "operator" });
+    const svc = await bootSeeded("u-op1", { "u-op1": writer(), "u-op2": writer() });
     await svc.db.collection("output_records").doc("out_owned").set({
       data: { bizDate: BIZ_DATE, operatorOpenId: "u-op1", weightKg: 5, deleted: false },
     });
@@ -140,7 +154,7 @@ describe("删除接口的实际授权", () => {
   });
 
   test("管理员可以撤销他人记录", async () => {
-    const svc = await bootSeeded("u-admin", { "u-admin": "admin", "u-op1": "operator" });
+    const svc = await bootSeeded("u-admin", { "u-admin": "admin", "u-op1": writer() });
     await svc.db.collection("output_records").doc("out_other").set({
       data: { bizDate: BIZ_DATE, operatorOpenId: "u-op1", weightKg: 5, deleted: false },
     });
@@ -195,8 +209,8 @@ describe("数据脱敏与模块设置", () => {
     assert.equal(ok.data.temp, false);
   });
 
-  test("非管理员不能修改模块开关", async () => {
-    const svc = await bootSeeded("u-op1", { "u-op1": "operator" });
+  test("管理者不能修改模块开关", async () => {
+    const svc = await bootSeeded("u-manager", { "u-manager": "manager" });
     const res = await svc.call("setPluginEnabled", { id: "temp", enabled: false });
 
     assert.equal(res.success, false);
@@ -204,7 +218,7 @@ describe("数据脱敏与模块设置", () => {
   });
 
   test("停用模块后服务端拒绝对应记录写入，但不阻塞炉况切换与产量自动开炉", async () => {
-    const svc = await bootSeeded("u-admin", { "u-admin": "admin", "u-op1": "operator" });
+    const svc = await bootSeeded("u-admin", { "u-admin": "admin", "u-op1": writer() });
     svc.setClock("2026-12-14T02:00:00Z");
 
     assert.equal((await svc.call("setPluginEnabled", { id: "temp", enabled: false })).success, true);
@@ -243,8 +257,8 @@ describe("数据脱敏与模块设置", () => {
     assert.equal(allowedTemp.success, true, allowedTemp.errMsg);
   });
 
-  test("台账操作拒绝未来业务日期，员工授权省略可选 team 正常通过", async () => {
-    const svc = await bootSeeded("u-admin", { "u-admin": "admin", "u-op1": "operator" });
+  test("台账操作拒绝未来业务日期，员工账号省略可选 team 正常通过", async () => {
+    const svc = await bootSeeded("u-admin", { "u-admin": "admin", "u-op1": writer() });
     svc.setClock("2026-12-14T02:00:00Z");
 
     const futureCost = await svc.call("operate", {
@@ -254,38 +268,39 @@ describe("数据脱敏与模块设置", () => {
     assert.match(futureCost.errMsg, /日期/);
 
     const empNoTeam = await svc.call("operate", {
-      op: "employee", openId: "u-new-worker", name: "王五", role: "operator", active: "启用", revision: 0,
+      op: "employee", openId: "u-new-worker", name: "王五", role: "worker", active: "启用", revision: 0,
     });
     assert.equal(empNoTeam.success, true, empNoTeam.errMsg);
     assert.equal(empNoTeam.data.team, "");
+    assert.equal(empNoTeam.data.writeGrant, null);
   });
 
   test("更新员工时省略 team 保留原班组，显式传入空串才清空", async () => {
     const svc = await bootSeeded("u-admin", { "u-admin": "admin" });
     const created = await svc.call("operate", {
       op: "employee", openId: "u-team-worker", name: "赵六", team: "甲班",
-      role: "operator", active: "启用", revision: 0,
+      role: "worker", active: "启用", revision: 0,
     });
     assert.equal(created.success, true, created.errMsg);
     assert.equal(created.data.team, "甲班");
 
     const omitted = await svc.call("operate", {
       op: "employee", openId: "u-team-worker", name: "赵六",
-      role: "operator", active: "启用", revision: 1,
+      role: "worker", active: "启用", revision: 1,
     });
     assert.equal(omitted.success, true, omitted.errMsg);
     assert.equal(omitted.data.team, "甲班", "未传 team 不应清空已有班组");
 
     const cleared = await svc.call("operate", {
       op: "employee", openId: "u-team-worker", name: "赵六", team: "",
-      role: "operator", active: "启用", revision: 2,
+      role: "worker", active: "启用", revision: 2,
     });
     assert.equal(cleared.success, true, cleared.errMsg);
     assert.equal(cleared.data.team, "");
   });
 
   test("停用模块只暂停新增录入，已有历史记录仍可由有权账号纠错或撤销", async () => {
-    const svc = await bootSeeded("u-op1", { "u-admin": "admin", "u-op1": "operator" });
+    const svc = await bootSeeded("u-op1", { "u-admin": "admin", "u-op1": writer() });
     svc.setClock("2026-12-14T02:00:00Z");
 
     const temp = await svc.call("addTempRecord", { furnaceCode: "F1", actualTemp: 1050 });

@@ -63,7 +63,10 @@ Page({
       const options = field.type==="run" ? this.runs.map(r=>[r.furnaceCode,r.productCode,r.runId].join(" · "))
         : field.type==="furnace" ? this.master.furnaces.map(f=>f.code)
         : field.type==="product" ? this.master.products.map(p=>p.code) : field.options || [];
-      return { ...field, options, value: field.value ?? this.selected?.[field.key] ?? (field.type==="date" ? this.data.date : "") };
+      const optionLabels = field.optionLabels || options;
+      const value = field.value ?? this.selected?.[field.key] ?? (field.type==="date" ? this.data.date : "");
+      const displayValue = options.includes(value) ? optionLabels[options.indexOf(value)] : value;
+      return { ...field, options, optionLabels, value, displayValue };
     });
     if (fields.some(f=>["furnace","product","run"].includes(f.type) && !f.options.length)) {
       return ui.toast("当日没有可选资料，请核对日期或基础数据");
@@ -76,7 +79,9 @@ Page({
     const i = e.currentTarget.dataset.i;
     const field = this.data.fields[i];
     const value = field.options.length ? field.options[e.detail.value] : e.detail.value;
-    this.setData({ ["fields[" + i + "].value"]: value });
+    const displayValue = field.options.length
+      ? (field.optionLabels?.[e.detail.value] ?? value) : value;
+    this.setData({ ["fields[" + i + "].value"]: value, ["fields[" + i + "].displayValue"]: displayValue });
   },
   preview(e) { wx.previewImage({urls:[e.currentTarget.dataset.url]}); },
   photo(e) {
@@ -91,6 +96,12 @@ Page({
       const row = this.selected;
       const body = Object.fromEntries(this.data.fields.map((f) => [f.key, f.value]));
       if (body.runId) body.runId=body.runId.split(" · ").pop();
+      if (this.action.op === "grantWrite") {
+        const days = Number(body.days);
+        if (!Number.isInteger(days) || days < 0) { ui.toast("请输入有效天数"); return; }
+        body.untilMs = days === 0 ? null : Date.now() + days * 24 * 60 * 60 * 1000;
+        delete body.days;
+      }
       const payload = { op: this.action.op, id: row?._id || "", revision: row?.revision || 0,
         bizDate: this.data.date, ...this.action.extra, ...body };
       if (!await ui.confirm(this.action.label, this.data.target || "确认保存本次填写的内容？")) return;

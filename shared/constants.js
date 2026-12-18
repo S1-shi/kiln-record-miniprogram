@@ -72,6 +72,38 @@ const TEMP_WARN_RANGE = {
 
 const WEIGHT_WARN_MAX = 5000;
 
+const ROLES = {
+  WORKER: "worker",
+  MANAGER: "manager",
+  ADMIN: "admin",
+};
+
+const ROLE_VALUES = Object.values(ROLES);
+
+const LEGACY_ROLE_MAP = {
+  viewer: ROLES.WORKER,
+  operator: ROLES.WORKER,
+  leader: ROLES.MANAGER,
+  admin: ROLES.ADMIN,
+};
+
+const WRITE_GRANT_DEFAULT_MS = 24 * 60 * 60 * 1000;
+const WRITE_GRANT_MANAGER_MAX_MS = 7 * 24 * 60 * 60 * 1000;
+
+function normalizeRole(role) {
+  if (ROLE_VALUES.includes(role)) return role;
+  return LEGACY_ROLE_MAP[role] || "";
+}
+
+function isBusinessManager(actor) {
+  return Boolean(actor && (actor.canManageBusiness === true || actor.canManage === true ||
+    actor.role === ROLES.MANAGER || actor.role === ROLES.ADMIN));
+}
+
+function isSystemAdmin(actor) {
+  return Boolean(actor && (actor.canManage === true || actor.role === ROLES.ADMIN));
+}
+
 module.exports = {
   COLLECTIONS,
   DELETABLE_COLLECTIONS,
@@ -83,4 +115,12 @@ module.exports = {
   TEMP_STATUS_TAGS,
   TEMP_WARN_RANGE,
   WEIGHT_WARN_MAX,
+  ROLES,
+  ROLE_VALUES,
+  LEGACY_ROLE_MAP,
+  WRITE_GRANT_DEFAULT_MS,
+  WRITE_GRANT_MANAGER_MAX_MS,
+  normalizeRole,
+  isBusinessManager,
+  isSystemAdmin,
 };

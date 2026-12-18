@@ -168,15 +168,14 @@ node ./scripts/verify.js
 ## 云端权限与首次初始化
 
 1. 在数据库中为应用集合设置「仅管理端可读写」。新增集合为 `users`、`service_settings`、`mutation_requests`、`work_orders` 和 `audit_logs`。可先在控制台创建并锁定集合，再进行首次初始化。检查旧版 `exports/` 云存储对象的访问规则。新版 CSV 由报表页在本机生成。
-2. 员工从「配置」页取得自己的 OpenID，由管理员在 `users` 写入授权。示例为 `{ "_id": "员工的 OpenID", "role": "operator", "active": true }`。首位管理员可直接写入 `role: "admin"`，也可把已知 OpenID 写入云函数环境变量 `KILN_ADMIN_OPENIDS`，多个值用逗号分隔。
+2. 员工从「配置」页取得自己的 OpenID，由系统管理员在 `users` 开通账号。示例为 `{ "_id": "员工的 OpenID", "role": "worker", "active": true }`；一般工人需要录入时再由管理者授予写入权限，长期授权由系统管理员设置。首位管理员可直接写入 `role: "admin"`，也可把已知 OpenID 写入云函数环境变量 `KILN_ADMIN_OPENIDS`，多个值用逗号分隔。旧角色数据在部署兼容云函数后可调用管理员命令 `migrateAccounts` 迁移。
 3. 用管理员账号进入「配置 → 系统设置」，点击「初始化云端集合」。空字典会写入默认配置，已有字典保留。随后在函数控制台将 `productionService` 的超时设为 20 秒，并在微信公众平台核对剪贴板相关隐私声明。云函数依赖固定为包含 `throwOnNotFound` 修复的 `wx-server-sdk 3.0.4`。[函数超时配置](https://docs.cloudbase.net/en/cloud-function/function-configuration/config) · [SDK 更新日志](https://github.com/wechat-miniprogram/wx-server-sdk/blob/master/CHANGELOG.md)
 
 | 角色 | 权限 |
 | --- | --- |
-| `viewer` | 查看和导出 |
-| `operator` | 查看、导出、生产录入、调整炉况、纠错和撤销本人普通记录、日常台账 |
-| `leader` | 操作员权限，另可管理计划、费用和查看业务日志 |
-| `admin` | 初始化和管理配置、维护全厂模块开关、维护员工和纠错普通记录，炉况变更不可单独撤销 |
+| `worker` | 查看和导出；获得有效写入授权后可录入、调整炉况、纠错和撤销本人普通记录、日常台账 |
+| `manager` | 业务管理：生产录入、计划、费用、业务日志、订阅提醒、写入授权，可纠错和撤销他人普通记录，不能维护员工账号和系统配置 |
+| `admin` | 系统管理：初始化、基础资料、模块开关、员工账号与长期写入授权；同时具备业务管理权限，炉况变更不可单独撤销 |
 
 ## 索引和旧数据
 
