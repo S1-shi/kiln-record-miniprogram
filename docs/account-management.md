@@ -228,6 +228,7 @@ const canManage = role === "admin";
 - 将账号停用或把角色从 `worker` 调整为其他角色时，清空 `writeGrant`；
 - 保留原有 `team` 省略保留、显式空串清空、`revision` 乐观锁、禁止修改本人和环境管理员等规则；
 - 增加最后一名管理员保护：若停用或降级后会使得 `users` 中启用状态的管理员为 0，且未配置 `KILN_ADMIN_OPENIDS`，则拒绝并返回 `LAST_ADMIN`。
+- 账号变更通过 `service_settings/account_guard` 内部版本文档在事务内串行校验，冲突时重读 `users` 快照重试，避免多名管理员并发互相降级绕过最后管理员检查。
 - 过渡期兼容旧角色入参：`viewer` → `worker` 且无授权，`operator` → `worker` 并在无授权时补长期授权，`leader` → `manager`；待旧客户端退出后可移除兼容分支。
 
 **审计可见性**

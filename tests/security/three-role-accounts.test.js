@@ -12,6 +12,7 @@ const { ROLES, WRITE_GRANT_MANAGER_MAX_MS } = require("../../shared/constants");
 
 const BIZ_DATE = "2026-12-14";
 const NOW = "2026-12-14T01:30:00Z";
+const NOW_MS = Date.parse(NOW);
 const GRANT_REASON = "协助当班录入";
 
 function longGrant(overrides = {}) {
@@ -39,6 +40,23 @@ async function bootSeeded(openid, users = { [openid]: "admin" }) {
   assert.equal(init.success, true, init.errMsg);
   svc.setOpenId(openid);
   return svc;
+}
+
+function mockUsersCollectionError(svc, message, code) {
+  const originalCollection = svc.db.collection.bind(svc.db);
+  svc.db.collection = (name) => {
+    if (name !== "users") return originalCollection(name);
+    return {
+      doc: () => ({
+        get: async () => {
+          const error = new Error(message);
+          error.errMsg = message;
+          if (code) error.code = code;
+          throw error;
+        },
+      }),
+    };
+  };
 }
 
 function createFakeStore(docs) {
@@ -127,6 +145,32 @@ describe("三角色访问上下文", () => {
     assert.equal(res.data.canManageBusiness, true);
     assert.equal(res.data.canManage, false);
   });
+
+  test("缺失 users 集合且错误信息不含错误码时返回未开通身份", async () => {
+    const svc = bootService({ openid: "u-new" });
+    svc.setClock(NOW);
+    mockUsersCollectionError(svc, "collection does not exist");
+    const res = await svc.call("getAccess", {});
+    assert.equal(res.success, true, res.errMsg);
+    assert.equal(res.data.openId, "u-new");
+    assert.equal(res.data.role, "");
+    assert.equal(res.data.canWrite, false);
+  });
+
+  test("非集合缺失错误不会被 getAccess 吞掉", async () => {
+    const svc = bootService({ openid: "u-new" });
+    svc.setClock(NOW);
+    mockUsersCollectionError(svc, "collection does exist");
+    const originalError = console.error;
+    console.error = () => {};
+    try {
+      const res = await svc.call("getAccess", {});
+      assert.equal(res.success, false);
+      assert.equal(res.code, "SERVICE_ERROR");
+    } finally {
+      console.error = originalError;
+    }
+  });
 });
 
 describe("写入授权生命周期", () => {
@@ -172,7 +216,7 @@ describe("写入授权生命周期", () => {
     const svc = await bootSeeded("u-manager", {
       "u-manager": "manager", "u-worker": "worker", "u-admin": "admin",
     });
-    const tooLong = Date.now() + WRITE_GRANT_MANAGER_MAX_MS + 1000;
+    const tooLong = NOW_MS + WRITE_GRANT_MANAGER_MAX_MS + 1000;
     let res = await svc.call("operate", {
       op: "grantWrite", openId: "u-worker", untilMs: tooLong, reason: GRANT_REASON, revision: 0,
     });
@@ -186,7 +230,7 @@ describe("写入授权生命周期", () => {
     assert.equal(res.code, "FORBIDDEN");
 
     res = await svc.call("operate", {
-      op: "grantWrite", openId: "u-worker", untilMs: Date.now() + 1000, reason: "", revision: 0,
+      op: "grantWrite", openId: "u-worker", untilMs: NOW_MS + 1000, reason: "", revision: 0,
     });
     assert.equal(res.success, false);
     assert.match(res.errMsg, /授权原因/);
@@ -205,7 +249,7 @@ describe("写入授权生命周期", () => {
       "u-manager": "manager", "u-admin": "admin", "u-worker": "worker",
       "u-stopped": { role: "worker", active: false },
     });
-    const untilMs = Date.now() + 24 * 60 * 60 * 1000;
+    const untilMs = NOW_MS + 24 * 60 * 60 * 1000;
     for (const [openId, pattern] of [["u-admin", /一般工人/], ["u-stopped", /不存在或已停用/]]) {
       const res = await svc.call("operate", {
         op: "grantWrite", openId, untilMs, reason: GRANT_REASON, revision: 0,
@@ -368,7 +412,7 @@ describe("管理者与系统管理员边界", () => {
 
     svc.setOpenId("u-manager");
     res = await svc.call("operate", {
-      op: "grantWrite", openId: "u-worker", untilMs: Date.now() + 60 * 60 * 1000,
+      op: "grantWrite", openId: "u-worker", untilMs: NOW_MS + 60 * 60 * 1000,
       reason: GRANT_REASON, revision: 1,
     });
     assert.equal(res.success, true, res.errMsg);
@@ -397,7 +441,7 @@ describe("管理者与系统管理员边界", () => {
       openId: "u-bootstrap", role: ROLES.ADMIN, canManage: true,
       canManageBusiness: true, canWrite: true,
     };
-    const ctx = { operatorOpenId: actor.openId, nowStr: "2026-12-14 09:30:00", nowMs: Date.now() };
+    const ctx = { operatorOpenId: actor.openId, nowStr: "2026-12-14 09:30:00", nowMs: NOW_MS };
     const store = createFakeStore({ "u-last": { role: "admin", active: true, name: "唯一管理员", revision: 0 } });
     await assert.rejects(
       () => operations.execute(store, {
@@ -413,6 +457,62 @@ describe("管理者与系统管理员边界", () => {
       op: "employee", openId: "u-last", name: "管理员甲", role: "manager", active: "启用", revision: 0,
     }, actor, ctx);
     assert.equal(allowed.role, ROLES.MANAGER);
+  });
+
+  test("两名管理员并发互相降级时仍保留一名启用管理员", { timeout: 5000 }, async () => {
+    const svc = await bootSeeded("u-admin-a", {
+      "u-admin-a": "admin", "u-admin-b": "admin",
+    });
+    await svc.db.collection("users").doc("bootstrap-admin").set({
+      data: { role: "worker", active: true },
+    });
+    const originalRunTransaction = svc.db.runTransaction.bind(svc.db);
+    let entered = 0;
+    let release;
+    const bothEntered = new Promise((resolve) => { release = resolve; });
+    let chain = Promise.resolve();
+    let gated = true;
+    svc.db.runTransaction = (work) => {
+      if (!gated) return originalRunTransaction(work);
+      entered += 1;
+      if (entered === 2) {
+        gated = false;
+        release();
+      }
+      return bothEntered.then(() => {
+        const run = chain.then(() => originalRunTransaction(work));
+        chain = run.catch(() => {});
+        return run;
+      });
+    };
+    const realNow = Date.now;
+    Date.now = () => svc.now();
+    try {
+      svc.setOpenId("u-admin-a");
+      const first = svc.service.main({
+        action: "operate",
+        payload: {
+          op: "employee", openId: "u-admin-b", name: "管理员乙", role: "worker", active: "启用", revision: 0,
+        },
+      });
+      svc.setOpenId("u-admin-b");
+      const second = svc.service.main({
+        action: "operate",
+        payload: {
+          op: "employee", openId: "u-admin-a", name: "管理员甲", role: "worker", active: "启用", revision: 0,
+        },
+      });
+      const results = await Promise.all([first, second]);
+      assert.equal(results.filter((item) => item.success).length, 1);
+      const failed = results.find((item) => !item.success);
+      assert.equal(failed.code, "LAST_ADMIN");
+    } finally {
+      Date.now = realNow;
+      svc.db.runTransaction = originalRunTransaction;
+    }
+    const admins = (await svc.db.collection("users").where({ active: true }).get()).data
+      .filter((user) => user.role === "admin");
+    assert.equal(admins.length, 1);
   });
 });
 

@@ -41,7 +41,7 @@ async function getAccess(openId) {
     } catch (error) {
       const detail = String(error.errMsg || error.message || "");
       if ((error.code || error.errCode) !== "DATABASE_COLLECTION_NOT_EXIST" &&
-          !/DATABASE_COLLECTION_NOT_EXIST|collection (?:does|not) exist/i.test(detail)) throw error;
+          !/DATABASE_COLLECTION_NOT_EXIST|collection\s+(?:does\s+not|not)\s+exist/i.test(detail)) throw error;
     }
     if (user && user.active !== false && normalizeRole(user.role)) rawRole = user.role;
   }
