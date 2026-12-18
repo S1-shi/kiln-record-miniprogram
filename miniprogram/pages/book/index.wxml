@@ -3,8 +3,8 @@
     <view class="section-title">{{label}} · {{target || date}}</view>
     <view class="form-item" wx:for="{{fields}}" wx:key="key">
       <text class="form-label">{{item.label}}</text>
-      <picker wx:if="{{item.options.length}}" range="{{item.options}}" data-i="{{index}}" bindchange="input">
-        <view class="picker-box">{{item.value || '请选择'}} ▾</view>
+      <picker wx:if="{{item.options.length}}" range="{{item.optionLabels.length ? item.optionLabels : item.options}}" data-i="{{index}}" bindchange="input">
+        <view class="picker-box">{{item.displayValue || item.value || '请选择'}} ▾</view>
       </picker>
       <picker wx:elif="{{item.type === 'date'}}" mode="date" value="{{item.value || date}}" data-i="{{index}}" bindchange="input">
         <view class="picker-box">{{item.value || '选择日期'}} ▾</view>

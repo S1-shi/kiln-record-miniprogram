@@ -1,4 +1,4 @@
-const { COLLECTIONS } = require("../shared/constants");
+const { COLLECTIONS, isBusinessManager } = require("../shared/constants");
 const {
   BusinessError,
   prepareOutputCreation,
@@ -110,8 +110,8 @@ async function deleteRecord(payload, actor) {
   validateDeleteTarget(payload.collection, payload.id);
   return runMutation("deleteRecord", payload, actor, async (transaction, ctx) => {
     const record = await readDoc(transaction, payload.collection, payload.id);
-    if (!record || !(actor.canManage || Boolean(actor.openId && record.operatorOpenId === actor.openId))) {
-      throw new BusinessError("仅记录录入人或管理员可撤销", "FORBIDDEN");
+    if (!record || !(isBusinessManager(actor) || Boolean(actor.openId && record.operatorOpenId === actor.openId))) {
+      throw new BusinessError("仅记录录入人或管理者可撤销", "FORBIDDEN");
     }
     ctx.before = record;
     if (stateEvent(record)) throw new BusinessError("炉况变更不可单独撤销");

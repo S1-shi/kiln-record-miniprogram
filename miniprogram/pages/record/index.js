@@ -7,6 +7,10 @@ const ui = require("../../utils/ui");
 
 const EMPTY_HINTS = { recentOutputs: [], recentOutputSum: 0, currentShiftGas: "", energyRevision: null };
 
+function formatGrantUntil(ms) {
+  return new Date(ms + 8 * 3600 * 1000).toISOString().slice(0, 16).replace("T", " ");
+}
+
 Page({
   data: {
     pending: [],
@@ -166,6 +170,8 @@ Page({
       this._hasMaster = true;
       this._hints = master.hints;
 
+      const grant = master.writeGrant || null;
+      const grantUntil = grant && grant.untilMs != null ? formatGrantUntil(grant.untilMs) : "";
       this.setData({
         furnaces,
         products: master.products || [],
@@ -176,14 +182,16 @@ Page({
         currentFurnaceProduct: currentProduct,
         productCode: this._productEdited && code === this.data.furnaceCode ? this.data.productCode : currentProduct,
         canWrite: master.canWrite,
-        accessMessage: master.canWrite ? "" : "当前账号只有查看权限",
+        accessMessage: master.canWrite
+          ? (grantUntil ? "临时写入授权有效期至 " + grantUntil : "")
+          : "当前账号只有查看权限，如需录入请联系管理者授权写入",
       });
       this.applyHints();
     } catch (err) {
       if (seq !== this._loadSeq || bizDate !== this.data.bizDate) return;
       if (err.code === "ACCESS_PENDING" || dataService.getModeInfo().mode === "blocked") {
         this.owner="";
-        this.setData({ accessMessage: err.message, canWrite: false,pending:[] });
+        this.setData({ accessMessage: err.message, canWrite: false, pending: [] });
       }
       ui.toast(err.message || "加载基础配置失败");
     }

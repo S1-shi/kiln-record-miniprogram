@@ -19,7 +19,7 @@
   </block>
 
   <block wx:if="{{tab === 'system' || !access.role}}">
-    <view class="card" wx:if="{{access.canManage || access.role === 'leader'}}">
+    <view class="card" wx:if="{{access.canManageBusiness}}">
       <view class="section-title">交班与异常提醒</view>
       <block wx:if="{{access.noticeTemplate}}">
         <view class="muted">仅提醒下一次新交班或紧急异常。重复授权不会叠加。</view>
@@ -59,7 +59,7 @@
         <text class="muted">{{modeInfo.label}}</text>
       </view>
       <view class="guide-box" wx:if="{{!access.role && access.openId}}">
-        <view>把以下 OpenID 发给管理员开通权限。开通后重新进入小程序。</view>
+        <view>把以下 OpenID 发给系统管理员开通权限。开通后重新进入小程序。</view>
         <text user-select="{{true}}">{{access.openId}}</text>
       </view>
       <view class="btn-row" wx:if="{{modeInfo.mode === 'local' || (modeInfo.mode === 'cloud' && access.canManage)}}">

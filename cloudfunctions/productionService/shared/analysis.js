@@ -1,4 +1,4 @@
-const { COLLECTIONS:C, SHIFTS }=require("./constants");
+const { COLLECTIONS:C, SHIFTS, isBusinessManager }=require("./constants");
 const { shiftDate,daysBetweenInclusive }=require("./date");
 const { BusinessError,readBizDate }=require("./domainRules");
 const { roundNumber:round }=require("./reportCalc");
@@ -80,7 +80,7 @@ async function analyze(store,p,actor,ctx) {
     }
   }
   let costs=null;
-  if (energy && !p.shift && (actor.canManage || actor.role==="leader")) {
+  if (energy && !p.shift && isBusinessManager(actor)) {
     const records=await store.range(C.WORK,start,end);
     const materials=records.filter(r=>r.kind==="raw" && r.direction==="领用");
     const material=round(materials.reduce((s,r)=>s+r.price*r.kg,0));

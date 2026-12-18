@@ -17,7 +17,7 @@ const delivery={
   list:templateId=>fetchAll(C.WORK,{kind:"notice",active:true,templateId}),
   async allowed(id) {
     const actor=await getAccess(id);
-    return actor.canManage || actor.role==="leader";
+    return Boolean(actor.canManageBusiness);
   },
   claim(row,event) {
     return db.runTransaction(async tx=>{
@@ -40,6 +40,9 @@ async function operate(payload, actor) {
         check(row && row.code===code && row.active!==false,"基础资料不可用");
       },
       isBootstrap: id => (process.env.KILN_ADMIN_OPENIDS || "").split(/[\s,]+/).includes(id),
+      hasBootstrapAdmins: () => (process.env.KILN_ADMIN_OPENIDS || "")
+        .split(/[\s,]+/).filter(Boolean).length > 0,
+      list: (col, filter) => fetchAll(col, filter || {}),
       get: (col, id) => readDoc(tx, col, id),
       async put(col, id, data) {
         await tx.collection(col).doc(id).set({ data });

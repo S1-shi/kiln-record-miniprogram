@@ -1,6 +1,6 @@
 // AUTO-SYNCED SHARED MODULE — 请仅修改仓库根目录 shared/reportCalc.js，并运行 pwsh ./scripts/sync-shared.ps1
 
-const { SHIFTS } = require("./constants");
+const { SHIFTS, isBusinessManager } = require("./constants");
 const { daysBetweenInclusive, normalizeBizDateTime } = require("./date");
 const { stateEvent, uniqueBy, selectEnergyRecord, energyRevision, runOverlapsDate } = require("./recordData");
 
@@ -54,7 +54,8 @@ function displayRecord(record, timeField, actor) {
   return {
     ...item,
     [timeField]: normalizeBizDateTime(item.bizDate, item[timeField]),
-    canDelete: !stateEvent(record) && (actor.role === "admin" || Boolean(actor.canWrite && actor.openId && operatorOpenId === actor.openId)),
+    canDelete: !stateEvent(record) && (isBusinessManager(actor) ||
+      Boolean(actor.canWrite && actor.openId && operatorOpenId === actor.openId)),
   };
 }
 

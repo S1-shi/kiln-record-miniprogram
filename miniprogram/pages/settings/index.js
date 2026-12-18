@@ -8,12 +8,12 @@ const GROUPS = [
   { title: "班组日常", tab: "production", quick: true, kinds: ["tasks", "handover", "gaps", "history"] },
   { title: "生产与质量", tab: "production", kinds: ["plans", "trace", "quality", "issues"] },
   { title: "设备与库存", tab: "production", kinds: ["service", "raw", "finished", "costs"] },
-  { title: "人员与日志", tab: "system", kinds: ["employees", "audit"] },
+  { title: "人员与日志", tab: "system", kinds: ["employees", "workers", "audit"] },
 ];
 
 const SHORT_NAMES = {
   handover: "交接班", history: "历史纠错", issues: "异常处理", quality: "质检复检",
-  service: "设备维保", employees: "员工权限",
+  service: "设备维保", employees: "员工权限", workers: "写入授权",
 };
 
 function menuFor(access) {
